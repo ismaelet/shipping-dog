@@ -18,6 +18,12 @@ Shipping Dog is a Laravel-based e-commerce platform for discovering, managing, a
 
 Additional dependencies include Laravel Socialite, SortableJS, and Dompdf.
 
+## Google OAuth diagnostics
+
+Cancelled logins, invalid state, and expired or rejected authorization codes are logged only to `app/storage/logs/laravel.log` through the `single` channel. They do not create Sentry issues. Configuration, provider, network, and unexpected failures use the default logging stack, including Sentry.
+
+OAuth diagnostics include state presence and match results, session cookie presence, login age (when available), session configuration, and request host/HTTPS status. Codes, raw state, cookies, session IDs, and provider response bodies are excluded. Repeated state failures can indicate session storage or cookie configuration problems; a single failure cannot reliably distinguish a bot from an expired browser session.
+
 ## Application overview
 
 The project covers several areas of an e-commerce experience:

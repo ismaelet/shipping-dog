@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\ResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +30,10 @@ class GoogleLoginController extends Controller
             );
         }
 
-        return Socialite::driver('google')->redirect();
+        $response = Socialite::driver('google')->redirect();
+        $request->session()->put('google_oauth_started_at', time());
+
+        return $response;
     }
 
     /**
@@ -37,13 +41,11 @@ class GoogleLoginController extends Controller
      */
     public function callback(Request $request): RedirectResponse
     {
+        $context = $this->oauthContext($request);
+
         // Google returns an error when the user denies or cancels login.
         if ($request->filled('error')) {
-            Log::info('Google OAuth login was cancelled or rejected.', [
-                'error' => $request->string('error')->toString(),
-                'ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ]);
+            Log::channel('single')->info('Google OAuth login was cancelled or rejected.', $context);
 
             return redirect()
                 ->route('login')
@@ -64,12 +66,7 @@ class GoogleLoginController extends Controller
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (InvalidStateException $e) {
-            Log::info('Invalid Google OAuth state.', [
-                'ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'has_code' => $request->filled('code'),
-                'has_state' => $request->filled('state'),
-            ]);
+            Log::channel('single')->info('Invalid Google OAuth state.', $context);
 
             return redirect()
                 ->route('login')
@@ -77,11 +74,21 @@ class GoogleLoginController extends Controller
                     'google' => 'The Google login session expired. Please try again.',
                 ]);
         } catch (RequestException $e) {
-            Log::error('Google OAuth token request failed.', [
-                'status' => $e->getResponse()?->getStatusCode(),
-                'ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ]);
+            $response = $e instanceof ResponseException ? $e->getResponse() : null;
+            $payload = $response ? json_decode((string) $response->getBody(), true) : null;
+            $error = is_array($payload) ? ($payload['error'] ?? null) : null;
+            // Only record known error identifiers, never provider bodies or exception messages.
+            $error = in_array($error, [
+                'invalid_grant', 'invalid_client', 'unauthorized_client',
+                'invalid_request', 'unsupported_grant_type', 'invalid_scope',
+            ], true) ? $error : 'unknown';
+            $context += ['status' => $response?->getStatusCode(), 'provider_error' => $error];
+
+            if ($response?->getStatusCode() === 400 && $error === 'invalid_grant') {
+                Log::channel('single')->info('Google OAuth code expired or was rejected.', $context);
+            } else {
+                Log::error('Google OAuth token request failed.', $context);
+            }
 
             return redirect()
                 ->route('login')
@@ -89,7 +96,11 @@ class GoogleLoginController extends Controller
                     'google' => 'Google login could not be completed. Please try again.',
                 ]);
         } catch (Throwable $e) {
-            report($e);
+            Log::error('Google OAuth unexpected failure.', $context + [
+                'exception_class' => $e::class,
+                'exception_file' => $e->getFile(),
+                'exception_line' => $e->getLine(),
+            ]);
 
             return redirect()
                 ->route('login')
@@ -97,6 +108,8 @@ class GoogleLoginController extends Controller
                     'google' => 'Google login could not be completed. Please try again.',
                 ]);
         }
+
+        $request->session()->forget('google_oauth_started_at');
 
         $intendedUrl = $request->session()->pull(
             'url.intended',
@@ -125,6 +138,31 @@ class GoogleLoginController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended($intendedUrl);
+    }
+
+    /** Diagnostics deliberately exclude codes, state values, cookies and session IDs. */
+    private function oauthContext(Request $request): array
+    {
+        $state = $request->session()->get('state');
+        $incomingState = $request->input('state');
+        $startedAt = $request->session()->get('google_oauth_started_at');
+
+        return [
+            'has_code' => $request->filled('code'),
+            'has_state' => $request->filled('state'),
+            'has_session_state' => is_string($state) && $state !== '',
+            'state_matches' => is_string($state) && is_string($incomingState)
+                && $state !== '' && hash_equals($state, $incomingState),
+            'has_session_cookie' => $request->hasCookie(config('session.cookie')),
+            'login_age_seconds' => is_numeric($startedAt) ? max(0, time() - (int) $startedAt) : null,
+            'session_driver' => config('session.driver'),
+            'session_lifetime_minutes' => config('session.lifetime'),
+            'session_domain' => config('session.domain'),
+            'session_secure' => config('session.secure'),
+            'session_same_site' => config('session.same_site'),
+            'host' => $request->getHost(),
+            'is_secure' => $request->isSecure(),
+        ];
     }
 
     private function registerUser(ContractsUser $googleUser): User
