@@ -24,6 +24,10 @@ Cancelled logins, invalid state, and expired or rejected authorization codes are
 
 OAuth diagnostics include state presence and match results, session cookie presence, login age (when available), session configuration, and request host/HTTPS status. Codes, raw state, cookies, session IDs, and provider response bodies are excluded. Repeated state failures can indicate session storage or cookie configuration problems; a single failure cannot reliably distinguish a bot from an expired browser session.
 
+## GLS tracking warnings
+
+`GLS shipment not found` includes `order_id` and `tracking` and is emitted at most once per order. A persistent `orders.gls_not_found_reported_at` timestamp prevents repeated warnings across scheduled runs and overlapping jobs, including after a tracking number changes. Tracking continues normally. Run the new database migration before deploying this behavior; historical Sentry warnings are not backfilled.
+
 ## Application overview
 
 The project covers several areas of an e-commerce experience:

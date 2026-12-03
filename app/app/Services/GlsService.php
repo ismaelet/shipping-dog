@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Helpers\EcommerceHelper;
 use App\Models\Ecommerce\Order;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use stdClass;
@@ -331,10 +332,21 @@ class GlsService
         }
 
         if (str_contains($body, 'Spedizione non trovata')) {
-            Log::warning('GLS shipment not found', [
-                'Order' => $order->id,
-                'Tracking' => $order->tracking,
-            ]);
+            // Atomically claim the warning, including across overlapping tracking jobs.
+            $firstOccurrence = Order::whereKey($order->getKey())
+                ->whereNull('gls_not_found_reported_at')
+                ->toBase()
+                ->update([
+                    'gls_not_found_reported_at' => now(),
+                    'updated_at' => DB::raw('updated_at'),
+                ]);
+
+            if ($firstOccurrence) {
+                Log::warning('GLS shipment not found', [
+                    'order_id' => $order->id,
+                    'tracking' => $order->tracking,
+                ]);
+            }
 
             return false;
         }
