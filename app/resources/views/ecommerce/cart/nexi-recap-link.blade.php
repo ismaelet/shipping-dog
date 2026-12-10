@@ -1,1 +1,4 @@
-<a href="{{ $order->recapUrl() }}">Visualizza ordine</a>
+<x-button href="{{ $order->recapUrl() }}">
+    Visualizza ordine
+    <x-icon-arrow />
+</x-button>
