@@ -33,6 +33,7 @@ beforeEach(function () {
         'services.nexi.external_operations_enabled' => true,
         'services.nexi.sandbox_api_key' => 'test-api-key',
         'services.nexi.sandbox' => true,
+        'services.nexi.test_order_id' => null,
     ]);
     fakeNexiApi();
     DB::table('payment_methods')->updateOrInsert(['id' => 2], ['tag' => 'nexi', 'name' => 'Carta', 'desc' => '', 'active' => 1]);
@@ -202,7 +203,7 @@ it('rejects ineligible orders', function (array $attributes, int $status) {
     'cancelled' => [['status' => -1], 409],
     'confirmed' => [['status' => 2], 409],
     'wrong method' => [['payment_method_id' => 1], 422],
-    'free' => [['price' => '0.00'], 503],
+    'free' => [['price' => '0.00'], 422],
 ]);
 
 it('rejects inactive Nexi and rolls back initialization on missing configuration', function () {
@@ -432,6 +433,37 @@ it('continues checkout with PayPal or Nexi and rejects disabled or disallowed me
     $this->order->update(['shipping_method_id' => 2]);
     $this->post(route('cart.payment'), ['payment_method_id' => 3])->assertSessionHasErrors('payment_method_id');
     $this->post(route('cart.payment'), ['payment_method_id' => 4])->assertSessionHasErrors('payment_method_id');
+});
+
+it('allows only the configured test order while Nexi stays inactive', function () {
+    DB::table('payment_methods')->where('id', 2)->update(['active' => 0]);
+    config(['services.nexi.test_order_id' => (string) $this->order->id]);
+
+    expect(PaymentMethod::allowedFor($this->order)->whereKey(2)->exists())->toBeTrue();
+    $this->post(route('cart.payment'), ['payment_method_id' => 2])->assertRedirect(route('nexi.orders.create', $this->order));
+    $this->get(route('nexi.orders.create', $this->order))->assertOk();
+    ($this->start)()->assertRedirect();
+});
+
+it('blocks other orders and invalid test restrictions even when Nexi is active', function (string $restriction) {
+    config(['services.nexi.test_order_id' => $restriction === 'other' ? (string) ($this->order->id + 1) : $restriction]);
+
+    expect(PaymentMethod::allowedFor($this->order)->whereKey(2)->exists())->toBeFalse();
+    $this->post(route('cart.payment'), ['payment_method_id' => 2])->assertSessionHasErrors('payment_method_id');
+    $this->get(route('nexi.orders.create', $this->order))->assertStatus(422);
+    ($this->start)()->assertStatus(422);
+    expect(NexiPayment::count())->toBe(0);
+    Http::assertNothingSent();
+})->with(['other', 'invalid', '0']);
+
+it('still requires ownership of the configured test order', function () {
+    DB::table('payment_methods')->where('id', 2)->update(['active' => 0]);
+    config(['services.nexi.test_order_id' => (string) $this->order->id]);
+    $this->withSession(['cart_id' => null, 'nexi_order_id' => null]);
+
+    $this->get(route('nexi.orders.create', $this->order))->assertForbidden();
+    ($this->start)()->assertForbidden();
+    Http::assertNothingSent();
 });
 
 it('keeps promotional and pickup confirmation available', function (int $method, string $price) {

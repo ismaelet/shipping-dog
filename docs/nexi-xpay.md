@@ -203,6 +203,14 @@ The sandbox services were stopped after verification; its image, named volumes a
 
 Production deployment, Nexi activation, and live payments require explicit approval and are not performed by this change.
 
+### Restricted production acceptance order
+
+Set `NEXI_TEST_ORDER_ID` to the exact positive ID of an existing, owned, unpaid test cart and rebuild Laravel's config cache. Keep payment method `2` inactive. Only that order can select Nexi and initialize a payment; normal customer/session ownership checks still apply. While this setting is populated, all other orders are blocked from Nexi even if method `2` is accidentally activated. Invalid populated values block all Nexi checkout. An unset or empty value restores the normal active-method behavior. No migrations or frontend build are needed for this restriction.
+
+For FileZilla deployment, upload `app/Models/Ecommerce/PaymentMethod.php`, `app/Http/Controllers/Services/Nexi/NexiController.php`, and `config/services.php` from the local Laravel root (`app/`) to the corresponding paths in the production Laravel root. Deploy while method `2` is inactive, then set the order ID and run `php artisan config:cache`. Verify the effective configuration and method visibility before authorizing a live payment. Do not upload local `.env`, storage, or cached configuration files.
+
+Keep `NEXI_EXTERNAL_OPERATIONS_ENABLED=false` for an initial capture-only check: verified capture can still confirm the order and update inventory/credits, but email and GLS operations remain pending. Enabling external operations later processes pending work, so review it first. This order restriction does not restrict fulfillment, notifications, or reconciliation; existing attempts must remain recoverable. A real production payment charges a real card; agree on amount, order contents, and fulfillment before testing. For broad launch, deactivate the restriction only after acceptance, then explicitly activate method `2`. To end the restricted test, clear the setting with method `2` inactive and rebuild the config cache.
+
 Before any production rollout:
 
 1. Complete successful interactive REST sandbox payments including 3DS, independent API verification, notification retries, authorization-vs-capture, fulfillment, and reconciliation.

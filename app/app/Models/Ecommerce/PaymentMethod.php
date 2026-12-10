@@ -20,6 +20,18 @@ class PaymentMethod extends Model
             ? [4]
             : ($order->shipping_method()->first()?->isLocalDelivery() ? [1, 2, 3] : [1, 2]);
 
-        return static::where('active', 1)->whereIn('id', $ids);
+        $testOrderId = config('services.nexi.test_order_id');
+        $restricted = $testOrderId !== null && $testOrderId !== '';
+        $isTestOrder = $restricted && ctype_digit((string) $testOrderId)
+            && (int) $testOrderId > 0 && (string) $order->id === (string) $testOrderId;
+
+        return static::whereIn('id', $ids)
+            ->where(function (Builder $query) use ($isTestOrder) {
+                $query->where('active', 1);
+                if ($isTestOrder) {
+                    $query->orWhere('id', 2);
+                }
+            })
+            ->when($restricted && ! $isTestOrder, fn (Builder $query) => $query->where('id', '!=', 2));
     }
 }

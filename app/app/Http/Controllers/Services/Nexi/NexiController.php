@@ -27,7 +27,7 @@ class NexiController extends Controller
     {
         $this->authorizeCustomer($request, $order);
         abort_unless(in_array((int) $order->status, [0, 1], true), 409);
-        abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::whereKey(2)->where('active', 1)->exists(), 422);
+        abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
 
         return $this->paymentView('ecommerce.cart.nexi-start', compact('order'));
     }
@@ -41,7 +41,7 @@ class NexiController extends Controller
             [$payment, $initialize] = DB::transaction(function () use ($order) {
                 $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 abort_unless(in_array((int) $order->status, [0, 1], true), 409);
-                abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::whereKey(2)->where('active', 1)->exists(), 422);
+                abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
                 abort_if($order->isEmpty() || ! $order->address, 422);
 
                 $amount = $this->nexi->amountInCents((string) $order->getRawOriginal('price'));
