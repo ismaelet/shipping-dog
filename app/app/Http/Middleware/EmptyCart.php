@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Payments\NexiCheckoutRecovery;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +18,10 @@ class EmptyCart
 
         if (cart()?->id) {
             return redirect()->route('cart');
+        }
+
+        if ($order = app(NexiCheckoutRecovery::class)->pendingOrder($request)) {
+            return redirect($order->recapUrl());
         }
 
         return $next($request);

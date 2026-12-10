@@ -31,7 +31,17 @@
         </div>
 
         @if ((int) $order->payment_method_id === 2 && (int) $order->status === EcommerceHelper::statusFromTag('received'))
-            <p>Pagamento Nexi in elaborazione. Se hai interrotto il pagamento, contatta l'assistenza prima di riprovare.</p>
+            <div class="grid justify-items-center gap-6">
+                @if ($canResumeNexi)
+                    <p>Se non hai completato il pagamento, puoi riprendere la sessione Nexi del tuo ordine. Se hai già pagato, attendi la conferma senza ripetere il pagamento.</p>
+                    <x-button href="{{ $order->paymentUrl() }}">
+                        <x-icon-credit-card />
+                        Riprendi pagamento
+                    </x-button>
+                @else
+                    <p>Pagamento Nexi in verifica. Se hai interrotto il pagamento o la sessione è scaduta, contatta l'assistenza prima di riprovare.</p>
+                @endif
+            </div>
         @elseif (in_array($order->status, [EcommerceHelper::statusFromTag('received')]))
             <form
                 class="grid justify-items-center gap-6"

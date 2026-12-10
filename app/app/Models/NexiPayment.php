@@ -46,4 +46,12 @@ class NexiPayment extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function canResume(): bool
+    {
+        return $this->status === 'pending'
+            && $this->initialization_status === 'ready'
+            && filled($this->hosted_page_url)
+            && filled($this->security_token);
+    }
 }

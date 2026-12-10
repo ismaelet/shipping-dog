@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecommerce;
 use App\Helpers\EcommerceHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Ecommerce\Order;
+use App\Models\Ecommerce\PaymentMethod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -32,6 +33,9 @@ class OrderController extends Controller
             ->with([
                 'title' => 'Ordine #'.$order->id,
                 'order' => $order,
+                'canResumeNexi' => (int) $order->payment_method_id === 2
+                    && $order->nexiPayments()->latest('id')->first()?->canResume()
+                    && PaymentMethod::allowedFor($order)->whereKey(2)->exists(),
             ]);
     }
 

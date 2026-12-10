@@ -29,7 +29,9 @@ class NexiController extends Controller
         abort_unless(in_array((int) $order->status, [0, 1], true), 409);
         abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
 
-        return $this->paymentView('ecommerce.cart.nexi-start', compact('order'));
+        $payment = $order->nexiPayments()->latest('id')->first();
+
+        return $this->paymentView('ecommerce.cart.nexi-start', compact('order', 'payment'));
     }
 
     public function store(Request $request, Order $order): RedirectResponse

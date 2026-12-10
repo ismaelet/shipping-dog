@@ -104,6 +104,64 @@ it('uses GET only for a safe landing page and creates one attempt on repeated PO
     Http::assertSentCount(1);
 });
 
+it('resumes an abandoned checkout from the order without creating another payment session', function () {
+    ($this->start)();
+    expect(session('cart_id'))->toBeNull();
+    $payment = NexiPayment::first();
+
+    $this->get(route('cart'))->assertRedirect($this->order->recapUrl());
+    $this->get(route('cart.empty'))->assertRedirect($this->order->recapUrl());
+    $this->get($this->order->recapUrl())->assertOk()->assertSee('Riprendi pagamento');
+    $this->get(route('nexi.orders.create', $this->order))->assertOk()->assertSee('Riprendi pagamento');
+    ($this->start)()->assertRedirect($payment->hosted_page_url);
+
+    expect(NexiPayment::count())->toBe(1);
+    expect(NexiPayment::first()->transaction_id)->toBe($payment->transaction_id);
+    Http::assertSentCount(1);
+});
+
+it('recovers the signed-in customers pending order without relying on the checkout session', function () {
+    $customer = User::factory()->create();
+    $this->order->update(['user_id' => $customer->id]);
+    $this->actingAs($customer);
+    ($this->start)();
+    $this->withSession(['nexi_order_id' => null, 'nexi_recaps' => []]);
+
+    $this->get(route('cart'))->assertRedirect($this->order->recapUrl());
+    $this->get($this->order->recapUrl())->assertOk()->assertSee('Riprendi pagamento');
+
+    $this->actingAs(User::factory()->create());
+    $this->get(route('cart'))->assertRedirect(route('cart.empty'));
+});
+
+it('preserves new carts and does not recover guest orders after their session is lost', function () {
+    ($this->start)();
+    $cart = Order::create(['status' => 0, 'step' => 4, 'price' => '5.00']);
+    $this->withSession(['cart_id' => $cart->id]);
+    $this->get(route('cart'))->assertRedirect(route('cart.payment'));
+
+    $this->withSession(['cart_id' => null, 'nexi_order_id' => null]);
+    $this->get(route('cart'))->assertRedirect(route('cart.empty'));
+    $this->get(route('cart.empty'))->assertOk();
+});
+
+it('does not offer resume for payments requiring review or already completed', function (string $status, string $initialization) {
+    ($this->start)();
+    NexiPayment::first()->update(['status' => $status, 'initialization_status' => $initialization]);
+
+    $this->get($this->order->recapUrl())->assertOk()->assertDontSee('Riprendi pagamento');
+    $this->get(route('nexi.orders.create', $this->order))->assertOk()->assertDontSee('type="submit"', false);
+    ($this->start)()->assertStatus(409);
+    Http::assertSentCount(1);
+})->with([
+    ['paid', 'ready'],
+    ['authorized', 'ready'],
+    ['failed', 'ready'],
+    ['cancelled', 'ready'],
+    ['pending', 'review'],
+    ['pending', 'creating'],
+]);
+
 it('stores the returned order reference and encrypts the notification security token', function () {
     ($this->start)()->assertRedirect('https://xpaysandbox.nexigroup.com/checkout/session');
     $payment = NexiPayment::first();

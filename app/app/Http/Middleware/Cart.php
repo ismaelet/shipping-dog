@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Helpers\EcommerceHelper;
+use App\Services\Payments\NexiCheckoutRecovery;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,10 @@ class Cart
 
         // If the cart is empty, redirect to the empty cart page
         if (! cart()) {
+            if ($request->isMethod('GET') && ($order = app(NexiCheckoutRecovery::class)->pendingOrder($request))) {
+                return redirect($order->recapUrl());
+            }
+
             return redirect()->route('cart.empty');
         }
 
