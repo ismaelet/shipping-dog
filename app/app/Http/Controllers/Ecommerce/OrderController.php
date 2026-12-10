@@ -33,8 +33,11 @@ class OrderController extends Controller
             ->with([
                 'title' => 'Ordine #'.$order->id,
                 'order' => $order,
+                'nexiRetry' => (int) $order->payment_method_id === 2
+                    && $order->nexiPayments()->latest('id')->first()?->canRequestRetry(),
                 'canResumeNexi' => (int) $order->payment_method_id === 2
-                    && $order->nexiPayments()->latest('id')->first()?->canResume()
+                    && (($payment = $order->nexiPayments()->latest('id')->first())
+                        && ($payment->canResume() || $payment->canRequestRetry()))
                     && PaymentMethod::allowedFor($order)->whereKey(2)->exists(),
             ]);
     }

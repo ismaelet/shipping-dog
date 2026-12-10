@@ -216,3 +216,17 @@ it('rejects malformed order resources', function (array $body) {
     Http::fake(['*/orders/*' => Http::response($body)]);
     app(NexiService::class)->orderStatus('SD1234567890123456', 1234);
 })->with([[[]], [['operations' => 'invalid']]])->throws(RuntimeException::class);
+
+it('does not treat a cancellation as conclusive when another operation is uncertain', function (array $extra) {
+    $cancelled = ['orderId' => 'SD1234567890123456', 'operationType' => 'AUTHORIZATION',
+        'operationResult' => 'CANCELED', 'operationAmount' => '1234', 'operationCurrency' => 'EUR'];
+    Http::fake(['*/orders/*' => Http::response(['operations' => [$cancelled, array_merge($cancelled, $extra)]])]);
+
+    expect(app(NexiService::class)->orderStatus('SD1234567890123456', 1234))->toBe('pending');
+})->with([
+    [['operationResult' => 'PENDING']],
+    [['operationResult' => 'UNKNOWN']],
+    [['operationAmount' => '999']],
+    [['operationCurrency' => 'USD']],
+    [['orderId' => 'OTHER']],
+]);

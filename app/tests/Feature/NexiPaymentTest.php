@@ -157,10 +157,88 @@ it('does not offer resume for payments requiring review or already completed', f
     ['paid', 'ready'],
     ['authorized', 'ready'],
     ['failed', 'ready'],
-    ['cancelled', 'ready'],
     ['pending', 'review'],
     ['pending', 'creating'],
 ]);
+
+it('creates a new attempt only after rechecking cancellation and rejects stale retry forms', function () {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['status' => 'cancelled']);
+    fakeNexiApi(operationResult: 'CANCELED');
+    $this->get(route('nexi.orders.create', $this->order))->assertOk()->assertSee('Riprova pagamento');
+    $retry = ['retry_payment_id' => $previous->id];
+    $this->post(route('nexi.orders.store', $this->order), $retry)->assertRedirect();
+    expect(NexiPayment::count())->toBe(2);
+    $new = NexiPayment::latest('id')->first();
+    expect($new->transaction_id)->not->toBe($previous->transaction_id);
+    expect($new->return_token)->not->toBe($previous->return_token);
+    expect($previous->fresh()->status)->toBe('cancelled');
+    $this->post(route('nexi.orders.store', $this->order), $retry)->assertStatus(409);
+    Http::assertSentCount(3);
+});
+
+it('checks expired sessions instead of reopening them', function () {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['initialized_at' => now()->subMinutes(16)]);
+    $this->get(route('nexi.orders.create', $this->order))->assertSee('Riprova pagamento');
+    ($this->start)()->assertStatus(409);
+    fakeNexiApi(operationResult: 'CANCELED');
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])->assertRedirect();
+    expect(NexiPayment::count())->toBe(2);
+});
+
+it('checks older attempts as well as the latest before allowing another retry', function () {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['status' => 'cancelled']);
+    fakeNexiApi(operationResult: 'CANCELED');
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])->assertRedirect();
+    $latest = NexiPayment::latest('id')->first();
+    $latest->update(['status' => 'cancelled']);
+    fakeNexiApi(operationResult: 'EXECUTED');
+
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $latest->id])->assertRedirect();
+    expect(NexiPayment::count())->toBe(2);
+    expect($previous->fresh()->status)->toBe('paid');
+    expect($latest->fresh()->status)->toBe('cancelled');
+});
+
+it('keeps an uncertain retry initialization for review without resetting the cancelled attempt', function () {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['status' => 'cancelled']);
+    fakeNexiApi(operationResult: 'CANCELED', hppStatus: 500);
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])->assertStatus(503);
+    expect($previous->fresh()->status)->toBe('cancelled');
+    expect(NexiPayment::latest('id')->first()->initialization_status)->toBe('review');
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])->assertStatus(409);
+    Http::assertSentCount(3);
+});
+
+it('blocks retry when the current provider state does not confirm cancellation', function (string $result) {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['status' => 'cancelled']);
+    fakeNexiApi(operationType: 'AUTHORIZATION', operationResult: $result);
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])
+        ->assertRedirect(route('nexi.orders.result', ['order' => $this->order->id, 'return_token' => $previous->return_token]));
+    expect(NexiPayment::count())->toBe(1);
+    if ($result === 'EXECUTED') {
+        expect($previous->fresh()->status)->toBe('paid');
+    }
+    Http::assertSentCount(2);
+})->with(['PENDING', 'AUTHORIZED', 'EXECUTED', 'FAILED', 'UNKNOWN']);
+
+it('does not initialize a retry when provider verification times out', function () {
+    ($this->start)();
+    $previous = NexiPayment::first();
+    $previous->update(['status' => 'cancelled']);
+    fakeNexiApi(connectionFailure: true);
+    $this->post(route('nexi.orders.store', $this->order), ['retry_payment_id' => $previous->id])->assertStatus(503);
+    expect(NexiPayment::count())->toBe(1);
+});
 
 it('stores the returned order reference and encrypts the notification security token', function () {
     ($this->start)()->assertRedirect('https://xpaysandbox.nexigroup.com/checkout/session');

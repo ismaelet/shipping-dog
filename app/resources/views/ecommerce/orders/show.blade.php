@@ -33,10 +33,10 @@
         @if ((int) $order->payment_method_id === 2 && (int) $order->status === EcommerceHelper::statusFromTag('received'))
             <div class="grid justify-items-center gap-6">
                 @if ($canResumeNexi)
-                    <p>Se non hai completato il pagamento, puoi riprendere la sessione Nexi del tuo ordine. Se hai già pagato, attendi la conferma senza ripetere il pagamento.</p>
+                    <p>Se non hai completato il pagamento, puoi continuare dal tuo ordine. Le sessioni scadute richiedono una verifica Nexi prima di un nuovo pagamento. Se hai già pagato, attendi la conferma.</p>
                     <x-button href="{{ $order->paymentUrl() }}">
                         <x-icon-credit-card />
-                        Riprendi pagamento
+                        {{ $nexiRetry ? 'Riprova pagamento' : 'Riprendi pagamento' }}
                     </x-button>
                 @else
                     <p>Pagamento Nexi in verifica. Se hai interrotto il pagamento o la sessione è scaduta, contatta l'assistenza prima di riprovare.</p>

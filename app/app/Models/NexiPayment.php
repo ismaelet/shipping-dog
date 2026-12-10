@@ -50,8 +50,21 @@ class NexiPayment extends Model
     public function canResume(): bool
     {
         return $this->status === 'pending'
+            && ! $this->sessionExpired()
             && $this->initialization_status === 'ready'
             && filled($this->hosted_page_url)
             && filled($this->security_token);
+    }
+
+    public function canRequestRetry(): bool
+    {
+        return $this->initialization_status === 'ready'
+            && filled($this->provider_order_id) && filled($this->security_token)
+            && ($this->status === 'cancelled' || ($this->status === 'pending' && $this->sessionExpired()));
+    }
+
+    private function sessionExpired(): bool
+    {
+        return ! $this->initialized_at || $this->initialized_at->lte(now()->subMinutes(15));
     }
 }

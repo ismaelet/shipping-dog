@@ -91,14 +91,19 @@ class NexiService
 
         $authorized = false;
         $failure = null;
+        $uncertain = false;
         foreach ($data['operations'] as $operation) {
             if (! is_array($operation)) {
+                $uncertain = true;
+
                 continue;
             }
 
             $type = strtoupper((string) ($operation['operationType'] ?? ''));
             $result = strtoupper((string) ($operation['operationResult'] ?? ''));
             if (! $this->operationMatchesExpectedPayment($operation, $providerOrderId, $expectedAmount)) {
+                $uncertain = true;
+
                 continue;
             }
 
@@ -112,11 +117,13 @@ class NexiService
 
             if (in_array($type, ['AUTHORIZATION', 'CAPTURE'], true)
                 && in_array($result, ['DECLINED', 'DENIED_BY_RISK', 'THREEDS_FAILED', 'FAILED', 'CANCELED'], true)) {
-                $failure = $result === 'CANCELED' ? 'cancelled' : 'failed';
+                $failure = $result === 'CANCELED' && $failure !== 'failed' ? 'cancelled' : 'failed';
+            } elseif (! ($type === 'AUTHORIZATION' && $result === 'AUTHORIZED')) {
+                $uncertain = true;
             }
         }
 
-        return $authorized ? 'authorized' : ($failure ?? 'pending');
+        return $authorized ? 'authorized' : ($uncertain ? 'pending' : ($failure ?? 'pending'));
     }
 
     public function amountInCents(string $price): int

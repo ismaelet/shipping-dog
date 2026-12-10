@@ -12,7 +12,7 @@ class NexiPaymentReconciliation
 {
     public function __construct(private readonly NexiService $nexi) {}
 
-    public function reconcile(int $paymentId): string
+    public function reconcile(int $paymentId, bool $requireCurrentProviderState = false): string
     {
         $payment = NexiPayment::findOrFail($paymentId);
         if ($payment->initialization_status !== 'ready'
@@ -24,7 +24,7 @@ class NexiPaymentReconciliation
 
         $providerStatus = $this->nexi->orderStatus($payment->provider_order_id, $payment->amount);
 
-        return DB::transaction(function () use ($payment, $providerStatus) {
+        return DB::transaction(function () use ($payment, $providerStatus, $requireCurrentProviderState) {
             $order = Order::whereKey($payment->order_id)->lockForUpdate()->firstOrFail();
             $locked = NexiPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
@@ -33,7 +33,7 @@ class NexiPaymentReconciliation
             }
 
             if (in_array($locked->status, ['failed', 'cancelled'], true) && $providerStatus !== 'paid') {
-                return $locked->status;
+                return $requireCurrentProviderState ? $providerStatus : $locked->status;
             }
 
             if ($providerStatus === 'paid') {

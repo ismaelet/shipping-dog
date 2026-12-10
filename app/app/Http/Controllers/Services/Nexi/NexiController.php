@@ -40,7 +40,7 @@ class NexiController extends Controller
 
         try {
             $this->nexi->assertConfigured();
-            [$payment, $initialize] = DB::transaction(function () use ($order) {
+            [$payment, $initialize] = DB::transaction(function () use ($order, $request) {
                 $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 abort_unless(in_array((int) $order->status, [0, 1], true), 409);
                 abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
@@ -49,6 +49,23 @@ class NexiController extends Controller
                 $amount = $this->nexi->amountInCents((string) $order->getRawOriginal('price'));
                 $payment = $order->nexiPayments()->latest('id')->first();
 
+                if ($request->has('retry_payment_id')) {
+                    abort_unless($payment && is_scalar($request->input('retry_payment_id'))
+                        && (string) $payment->id === (string) $request->input('retry_payment_id')
+                        && $payment->canRequestRetry(), 409);
+                    abort_unless($payment->amount === $amount && $payment->order_fingerprint
+                        && hash_equals($payment->order_fingerprint, app(NexiOrderSnapshot::class)->fingerprint($order)), 409);
+
+                    // The order lock serializes retry POSTs and notifications. Never trust a cached cancellation.
+                    foreach ($order->nexiPayments()->orderBy('id')->get() as $previous) {
+                        if ($previous->initialization_status !== 'ready'
+                            || app(NexiPaymentReconciliation::class)->reconcile($previous->id, requireCurrentProviderState: true) !== 'cancelled') {
+                            return [$previous->fresh(), false];
+                        }
+                    }
+                    $payment = null;
+                }
+
                 if ($payment) {
                     abort_unless($payment->status === 'pending', 409, 'Il tentativo precedente richiede verifica prima di un nuovo pagamento.');
                     abort_unless($payment->amount === $amount && $payment->order_fingerprint
@@ -56,6 +73,7 @@ class NexiController extends Controller
 
                     if ($payment->initialization_status === 'ready') {
                         abort_unless($payment->hosted_page_url && $payment->security_token, 409);
+                        abort_unless($payment->canResume(), 409, 'Sessione scaduta. Torna all\'ordine per verificare e riprovare il pagamento.');
 
                         return [$payment, false];
                     }
@@ -127,6 +145,10 @@ class NexiController extends Controller
                 ]);
                 abort(503, 'Pagamento temporaneamente non disponibile. Contatta l\'assistenza prima di riprovare.');
             }
+        }
+
+        if ($request->has('retry_payment_id') && ! $initialize) {
+            return redirect()->route('nexi.orders.result', ['order' => $payment->order_id, 'return_token' => $payment->return_token]);
         }
 
         return redirect()->away($payment->hosted_page_url)->withHeaders([
