@@ -29,6 +29,7 @@ $cart = cart();
 
                 <div class="card surface content-start">
                     <x-heading variant="article" class="title">Pagamento</x-heading>
+
                     @foreach ($paymentMethods as $paymentMethod)
                         <label class="chck_item grid grid-cols-[max-content_1fr] items-center gap-4 sm:grid-cols-[5rem_1fr]">
                             <x-checkbox
@@ -44,7 +45,10 @@ $cart = cart();
 
                                 @if (file_exists(base_path().'/resources/images/cart/pay_'.$paymentMethod['tag'].'.png'))
                                     <img
-                                        class="max-h-18"
+                                        @class([
+                                            'max-h-16' => $paymentMethod['tag'] == 'pp',
+                                            'max-h-12' => $paymentMethod['tag'] != 'pp',
+                                        ])
                                         src="{{ Vite::image('cart/pay_' . $paymentMethod['tag'] . '.png') }}"
                                     />
                                 @endif

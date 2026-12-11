@@ -26,6 +26,13 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->id('admin')
             ->path('admin')
+            ->navigationGroups([
+                'Prodotti',
+                'Vendite',
+                'Utenti e Negozi',
+                'Struttura',
+                'Sistema',
+            ])
             ->colors([
                 'gray' => Color::Gray,
                 'primary' => Color::Orange,

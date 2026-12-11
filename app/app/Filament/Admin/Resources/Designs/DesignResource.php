@@ -72,7 +72,6 @@ class DesignResource extends Resource
                     ->label('Shop')
                     ->searchable()
                     ->sortable(),
-
             ])
 
             // The default sort column and direction

@@ -12,7 +12,12 @@ class PaymentMethod extends Model
      *
      * @var array<int, string>
      */
-    protected $fillable = [];
+    protected $fillable = [
+        'name',
+        'tag',
+        'desc',
+        'active',
+    ];
 
     public static function allowedFor(Order $order): Builder
     {
