@@ -125,11 +125,7 @@
                                                 {{ $faq['question'] }}
                                             </span>
                                         </span>
-                                        <img
-                                            src="{{ Vite::image('faq/faq-chevron.svg') }}"
-                                            alt=""
-                                            class="shrink-0 transition-transform duration-200 group-open:rotate-90"
-                                        />
+                                        <x-icon-faq.chevron class="shrink-0 transition-transform duration-200 group-open:rotate-90" />
                                     </summary>
 
                                     <div class="answer-wrapper">
@@ -162,7 +158,7 @@
             </p>
 
             <section class="bg-primary-400 dark mt-16 rounded-3xl px-6 py-10 text-center sm:px-12 sm:py-12">
-                <img src="{{ Vite::image('faq/faq-contact.svg') }}" alt="" class="mx-auto" />
+                <x-icon-faq.contact class="mx-auto" />
                 <h2 class="font-heading mt-4 text-xl font-semibold text-white sm:text-2xl">
                     Non hai trovato la risposta?
                 </h2>
