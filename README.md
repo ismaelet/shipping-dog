@@ -89,6 +89,10 @@ From the repository root:
 docker compose up -d --build
 ```
 
+The `compose.nexi-dev.yml` override intentionally sets `MAIL_MAILER=log` and clears SMTP credentials. In that mode, all emails (including password resets) are written to `app/storage/logs/laravel.log` instead of being delivered. Reset links in those logs are sensitive.
+
+For real local email delivery, start the app with the base `compose.yml` without the Nexi override and set the correct Titan `MAIL_PASSWORD` in the repository-root `.env`. Recreate the app container after changing Compose environment settings, then run `docker compose exec app php artisan config:clear`. A Titan SMTP `535` error means authentication was rejected; verify the mailbox credentials.
+
 Use the services and execution commands defined in `compose.yml` for dependencies, migrations, and application access. For example, if the application service is named `app`:
 
 ```bash

@@ -8,6 +8,7 @@ use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\Seller;
 use App\Models\User\Like;
 use App\Models\User\UserContact;
+use App\Notifications\ResetPassword;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Panel;
@@ -57,6 +58,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
     ];
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPassword($token));
+    }
 
     /**
      * Delete the user's related data
