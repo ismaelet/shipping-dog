@@ -10,6 +10,7 @@ use App\Models\NexiPayment;
 use App\Services\Payments\NexiOrderSnapshot;
 use App\Services\Payments\NexiPaymentReconciliation;
 use App\Services\Payments\NexiService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -127,13 +128,17 @@ class NexiController extends Controller
         if ($initialize) {
             try {
                 $initializer = $payment->checkout_mode === 'build' ? 'createBuildSession' : 'createHostedPage';
-                $session = $this->nexi->{$initializer}(
+                $arguments = [
                     $payment->transaction_id,
                     $payment->amount,
                     route('nexi.orders.result', ['order' => $payment->order_id, 'return_token' => $payment->return_token, 'orderId' => $payment->transaction_id]),
                     route('nexi.orders.cancel', ['order' => $payment->order_id, 'return_token' => $payment->return_token, 'orderId' => $payment->transaction_id]),
                     route('nexi.orders.notification'),
-                );
+                ];
+                if ($payment->checkout_mode === 'build') {
+                    $arguments[] = $order->address?->email;
+                }
+                $session = $this->nexi->{$initializer}(...$arguments);
 
                 DB::transaction(function () use ($payment, $session) {
                     $locked = NexiPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
@@ -313,13 +318,32 @@ class NexiController extends Controller
 
     public function result(Request $request, Order $order): Response
     {
+        $payment = $this->paymentFromReturnToken($request, $order);
+        $request->session()->put('nexi_recaps.'.$order->id, true);
+        $state = $payment->resultState();
+
+        return $this->paymentView('ecommerce.cart.nexi-result', compact('order', 'payment', 'state'));
+    }
+
+    public function status(Request $request, Order $order): JsonResponse
+    {
+        $payment = $this->paymentFromReturnToken($request, $order);
+
+        return response()->json($payment->resultState())->withHeaders([
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+    }
+
+    private function paymentFromReturnToken(Request $request, Order $order): NexiPayment
+    {
         $token = $request->query('return_token');
         abort_unless(is_string($token) && strlen($token) === 64, 403);
         $payment = $order->nexiPayments()->where('return_token', $token)->first();
         abort_unless($payment, 403);
-        $request->session()->put('nexi_recaps.'.$order->id, true);
 
-        return $this->paymentView('ecommerce.cart.nexi-result', compact('order', 'payment'));
+        return $payment;
     }
 
     public function cancel(Request $request, Order $order): Response

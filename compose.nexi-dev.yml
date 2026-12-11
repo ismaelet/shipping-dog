@@ -3,7 +3,7 @@ services:
   app:
     ports: !override
       - "127.0.0.1:8000:80"
-    environment:
+    environment: &nexi_sandbox_environment
       APP_DEBUG: "false"
       APP_URL: ${NEXI_DEV_PUBLIC_URL:-https://nexi-setup.invalid}
       TRUSTED_PROXIES: ${NEXI_DEV_TRUSTED_PROXY:?Set the exact local proxy address}
@@ -24,3 +24,16 @@ services:
       PAYPAL_CLIENT_SECRET: ""
       GOOGLE_CLIENT_ID: ""
       GOOGLE_CLIENT_SECRET: ""
+  nexi-scheduler:
+    extends:
+      file: compose.yml
+      service: app
+    environment: *nexi_sandbox_environment
+    image: shipping-dog-app
+    ports: !reset []
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_started

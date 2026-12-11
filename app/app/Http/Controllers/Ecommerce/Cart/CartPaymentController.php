@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ecommerce\Cart;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Services\Nexi\NexiController;
 use App\Models\Ecommerce\PaymentMethod;
 use App\Models\Warning;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +51,10 @@ class CartPaymentController extends Controller
         $cart->update($request->only('payment_method_id'));
 
         $paymentMethodId = $cart->payment_method_id;
+
+        if ((int) $paymentMethodId === 2 && config('services.nexi.checkout') === 'build') {
+            return app(NexiController::class)->store($request, $cart);
+        }
 
         if (in_array((int) $paymentMethodId, [1, 2], true)) {
             return redirect($cart->paymentUrl());

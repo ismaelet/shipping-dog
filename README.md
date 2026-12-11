@@ -39,7 +39,7 @@ The project covers several areas of an e-commerce experience:
 
 Exact payment, shipping, and third-party integrations depend on the environment configuration.
 
-Nexi supports redirected Hosted Payment Page checkout (the default, `NEXI_CHECKOUT=hpp`) and embedded XPay Build v3 card fields (`NEXI_CHECKOUT=build`). Apply the Build migration and deploy rebuilt frontend assets before enabling it. Existing attempts retain their original checkout mode. See [Nexi setup and rollout](docs/nexi-xpay.md) for configuration, verification, and restricted-order testing.
+Nexi supports redirected Hosted Payment Page checkout (the default, `NEXI_CHECKOUT=hpp`) and embedded XPay Build v3 card fields (`NEXI_CHECKOUT=build`). Apply the Build migrations and deploy rebuilt frontend assets before enabling it. Existing attempts retain their original checkout mode. See [Nexi setup and rollout](docs/nexi-xpay.md) for configuration, verification, and restricted-order testing.
 
 ## Repository structure
 

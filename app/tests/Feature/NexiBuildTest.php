@@ -75,11 +75,13 @@ it('creates a Build v3 session once and renders only safe iframe data on our web
     Http::assertNothingSent();
     ($this->start)()->assertRedirect();
     $payment = NexiPayment::first();
+    expect($payment->build_email_supplied)->toBeTrue();
     ($this->start)()->assertRedirect(route('nexi.orders.build', ['order' => $this->order, 'payment' => $payment]));
     expect(NexiPayment::count())->toBe(1);
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request) => $request['version'] === '3'
         && $request['merchantUrl'] === 'https://shipping-dog.test'
+        && $request['order']['customerInfo']['cardHolderEmail'] === 'buyer@example.test'
         && $request['paymentSession']['captureType'] === 'IMPLICIT'
         && $request['paymentSession']['amount'] === '1234'
         && $request['order']['currency'] === 'EUR');
@@ -100,6 +102,17 @@ it('independently verifies completion and never finalizes twice', function () {
     ($this->finalize)()->assertRedirect();
     Http::assertSentCount(4); // init, state, finalize, independent order verification
     expect($this->order->fresh()->status)->toBe(1); // browser cannot fulfill the order
+});
+
+it('opens embedded checkout directly from the payment selection POST', function () {
+    $response = $this->post(route('cart.payment'), ['payment_method_id' => 2]);
+    $payment = NexiPayment::firstOrFail();
+    $response->assertRedirect(route('nexi.orders.build', ['order' => $this->order, 'payment' => $payment]));
+    expect($payment->checkout_mode)->toBe('build');
+    expect(NexiPayment::count())->toBe(1);
+    $this->get(route('nexi.orders.create', $this->order))
+        ->assertRedirect(route('nexi.orders.build', ['order' => $this->order, 'payment' => $payment]));
+    Http::assertSentCount(1);
 });
 
 it('persists bank authentication redirects and reuses them without another finalize call', function () {

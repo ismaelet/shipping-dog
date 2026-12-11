@@ -10,6 +10,9 @@ use App\Models\User;
 use App\Services\GlsService;
 use App\Services\Payments\NexiFulfillment;
 use App\Services\Payments\NexiOrderSnapshot;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\ConnectionException;
@@ -35,6 +38,7 @@ beforeEach(function () {
         'services.nexi.sandbox' => true,
         'services.nexi.test_order_id' => null,
     ]);
+    $this->app->instance(RateLimiter::class, new RateLimiter(new Repository(new ArrayStore)));
     fakeNexiApi();
     DB::table('payment_methods')->updateOrInsert(['id' => 2], ['tag' => 'nexi', 'name' => 'Carta', 'desc' => '', 'active' => 1]);
     $this->order = Order::create(['price' => '12.34', 'payment_method_id' => 2, 'shipping_method_id' => 11, 'status' => 0, 'step' => 4]);
@@ -102,6 +106,38 @@ it('uses GET only for a safe landing page and creates one attempt on repeated PO
     expect($this->order->fresh()->status)->toBe(1);
     expect(NexiPayment::first()->amount)->toBe(1234);
     Http::assertSentCount(1);
+});
+
+it('polls verified payment and confirmation state without provider calls or order mutations', function () {
+    ($this->start)();
+    $payment = NexiPayment::first();
+    $url = route('nexi.orders.status', ['order' => $this->order, 'return_token' => $payment->return_token]);
+    $this->getJson($url)->assertOk()->assertJsonPath('poll', true)->assertJsonCount(3);
+    $payment->update(['status' => 'paid']);
+    $this->getJson($url)->assertOk()->assertJsonPath('message', 'Conferma ordine in elaborazione.')->assertJsonPath('poll', true);
+    $payment->update(['fulfillment_status' => 'confirmed']);
+    $this->getJson($url)->assertOk()->assertJsonPath('message', 'Ordine confermato.')->assertJsonPath('poll', false);
+    expect($this->order->fresh()->status)->toBe(1);
+    Http::assertSentCount(1);
+});
+
+it('requires the matching return capability for status polling', function () {
+    ($this->start)();
+    $payment = NexiPayment::first();
+    $this->getJson(route('nexi.orders.status', $this->order))->assertForbidden();
+    $this->getJson(route('nexi.orders.status', ['order' => $this->order, 'return_token' => str_repeat('x', 64)]))->assertForbidden();
+    $other = Order::create(['status' => 1, 'price' => '12.34']);
+    $this->getJson(route('nexi.orders.status', ['order' => $other, 'return_token' => $payment->return_token]))->assertForbidden();
+    Http::assertSentCount(1);
+});
+
+it('shows manual review without polling or claiming the order was confirmed', function () {
+    ($this->start)();
+    $payment = NexiPayment::first();
+    $payment->update(['status' => 'paid', 'fulfillment_status' => 'review']);
+    $url = route('nexi.orders.result', ['order' => $this->order, 'return_token' => $payment->return_token]);
+    $this->get($url)->assertOk()->assertSee('Contatta l’assistenza')->assertDontSee('data-nexi-result-updates');
+    expect($payment->resultState()['poll'])->toBeFalse();
 });
 
 it('resumes an abandoned checkout from the order without creating another payment session', function () {

@@ -9,9 +9,12 @@ import customProductEditor from "./components/custom-product-editor";
 import portfolioUpload from "./components/portfolio-upload";
 import portfolioSorter from "./components/portfolio-sorter";
 import { setupNexiBuild } from "./nexi-build";
+import { setupNexiResults } from "./nexi-result";
 
 document.addEventListener("DOMContentLoaded", setupNexiBuild);
 document.addEventListener("livewire:navigated", setupNexiBuild);
+document.addEventListener("DOMContentLoaded", setupNexiResults);
+document.addEventListener("livewire:navigated", setupNexiResults);
 
 document.addEventListener("alpine:init", () => {
   window.Alpine.data("customProductEditor", customProductEditor);

@@ -1,15 +1,22 @@
 type Field = { id: string; src: string; type: string };
 type Flow = { state: string; fields?: Field[] };
-type EventData = { fieldSet?: { fields?: Field[] }; errorCode?: string };
+type EventData = { fieldSet?: { fields?: Field[] }; errorCode?: string; id?: string };
 
 declare const Build: new (options: {
+  cssLink?: string;
+  defaultComponentCssClassName: string;
+  defaultContainerCssClassName: string;
   onBuildFlowStateChange: (event: EventData, state: string) => void;
   onBuildError: (event: EventData) => void;
   onConfirmError: (event: EventData) => void;
   onGdiError: (event: EventData) => void;
   onComponentUnavailable: (event: EventData) => void;
   onAllFieldsLoaded: () => void;
-}) => { confirmData: (loader: () => void) => void; clickAction: (id: string) => void };
+}) => {
+  confirmData: (loader: () => void) => void;
+  clickAction: (id: string) => void;
+  customizeComponent: (componentClass: string, containerClass: string) => void;
+};
 
 const labels: Record<string, string> = {
   PAY_WITH_CARD: "Pagamento con carta",
@@ -52,6 +59,10 @@ async function setup(form: HTMLFormElement) {
   let sdk: InstanceType<typeof Build>;
 
   const fail = (event: EventData = {}) => {
+    if (event.id === "CARDHOLDER_EMAIL") {
+      const emailField = fields.querySelector<HTMLElement>('[data-nexi-field="CARDHOLDER_EMAIL"]');
+      if (emailField) emailField.hidden = false;
+    }
     // Never log event payloads, which may contain payment/session data.
     const terminal = ["HF0003", "HF0007", "HF0009"].includes(event.errorCode ?? "");
     busy = false;
@@ -72,15 +83,22 @@ async function setup(form: HTMLFormElement) {
     fields.replaceChildren();
     for (const field of items) {
       const wrapper = document.createElement("div");
-      wrapper.className = "grid gap-2";
+      wrapper.dataset.nexiField = field.id;
+      wrapper.hidden = field.id === "CARDHOLDER_EMAIL" && form.dataset.emailSupplied === "1";
+      wrapper.className = ["EXPIRATION_DATE", "SECURITY_CODE"].includes(field.id)
+        ? "grid min-w-0 content-start gap-1"
+        : "col-span-2 grid min-w-0 content-start gap-1";
       const label = document.createElement("p");
+      label.className = "text-heading-400 text-sm font-medium";
       label.textContent = labels[field.id];
       const frame = document.createElement("iframe");
       frame.id = field.id;
       frame.title = labels[field.id];
       frame.src = field.src;
       frame.className =
-        field.id === "PAY_WITH_CARD" ? "w-full h-48 border-0" : "w-full h-20 border-0";
+        field.id === "PAY_WITH_CARD"
+          ? "w-full h-48 border-0"
+          : "w-full h-[3.125rem] rounded-lg border-0";
       frame.referrerPolicy = "no-referrer";
       wrapper.append(label, frame);
       fields.append(wrapper);
@@ -129,6 +147,13 @@ async function setup(form: HTMLFormElement) {
       });
     }
     const options = {
+      cssLink: form.dataset.fieldCss,
+      defaultComponentCssClassName: document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light",
+      defaultContainerCssClassName: document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light",
       onBuildFlowStateChange: (event: EventData, nextState: string) => {
         state = nextState;
         if (state === "CARD_DATA_COLLECTION") {
@@ -157,6 +182,19 @@ async function setup(form: HTMLFormElement) {
       },
     };
     sdk = new Build(options);
+    const themeObserver = new MutationObserver(() => {
+      const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+      options.defaultComponentCssClassName = theme;
+      options.defaultContainerCssClassName = theme;
+      sdk.customizeComponent(theme, theme);
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    document.addEventListener("livewire:navigating", () => themeObserver.disconnect(), {
+      once: true,
+    });
     if (flow.fields) render(flow.fields);
     else if (
       ["READY_FOR_PAYMENT", "PAYMENT_COMPLETE", "REDIRECTED_TO_EXTERNAL_DOMAIN"].includes(state)

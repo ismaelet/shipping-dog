@@ -98,9 +98,13 @@ class NexiService
         return $response->body();
     }
 
-    public function createBuildSession(string $orderId, int $amountInCents, string $resultUrl, string $cancelUrl, string $notificationUrl): array
+    public function createBuildSession(string $orderId, int $amountInCents, string $resultUrl, string $cancelUrl, string $notificationUrl, ?string $checkoutEmail = null): array
     {
         $payload = $this->initializationPayload($orderId, $amountInCents, $resultUrl, $cancelUrl, $notificationUrl);
+        $emailSupplied = $checkoutEmail !== null && filter_var($checkoutEmail, FILTER_VALIDATE_EMAIL) && strlen($checkoutEmail) <= 255;
+        if ($emailSupplied) {
+            $payload['order']['customerInfo']['cardHolderEmail'] = $checkoutEmail;
+        }
         $merchantUrl = config('app.url');
         if (! is_string($merchantUrl) || ! preg_match('~^https://[a-zA-Z0-9.-]+$~D', $merchantUrl)) {
             throw new InvalidArgumentException('Build requires APP_URL to be an HTTPS origin without a trailing slash.');
@@ -120,6 +124,7 @@ class NexiService
             'build_session_id' => $data['sessionId'],
             'build_fields' => $this->buildFields($data['fields'] ?? null),
             'build_sri_hash' => $data['sriHash'],
+            'build_email_supplied' => $emailSupplied,
         ];
     }
 

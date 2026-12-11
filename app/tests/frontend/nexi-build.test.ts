@@ -40,7 +40,7 @@ beforeAll(async () => {
 });
 afterAll(async () => browser?.close());
 
-async function checkout(untrustedFields = false) {
+async function checkout(untrustedFields = false, emailSupplied = false) {
   const page = await browser.newPage();
   let submissions = 0;
   const flow = {
@@ -56,7 +56,7 @@ async function checkout(untrustedFields = false) {
     } else {
       await route.fulfill({
         contentType: "text/html",
-        body: `<form data-nexi-build data-origin="${origin}" data-sdk="${origin}/sdk.js" data-integrity="${integrity}" data-flow='${JSON.stringify(flow)}' method="POST" action="/finalize">
+        body: `<form data-nexi-build data-email-supplied="${emailSupplied ? 1 : 0}" data-origin="${origin}" data-sdk="${origin}/sdk.js" data-integrity="${integrity}" data-flow='${JSON.stringify(flow)}' method="POST" action="/finalize">
       <div data-nexi-fields></div><p data-nexi-status></p>
       <input type="checkbox" name="privacy" value="1" required>
       <button type="button" data-nexi-confirm disabled>Pay</button>
@@ -79,6 +79,8 @@ async function checkout(untrustedFields = false) {
           src: untrustedFields ? "https://attacker.example/card" : origin + "/card",
         },
       ];
+      if (emailSupplied)
+        fields.push({ id: "CARDHOLDER_EMAIL", type: "TEXT", src: origin + "/email" });
       await route.fulfill({
         contentType: "text/html",
         body: `<script>window.addEventListener('message', event => { if(event.data.event === 'select') parent.postMessage({event:"BUILD_FLOW_STATE_CHANGE",state:"CARD_DATA_COLLECTION",fieldSet:{fields:${JSON.stringify(fields)}}},"https://merchant.test"); });parent.postMessage({event:'READY'},'https://merchant.test')</script>`,
@@ -122,6 +124,18 @@ test("rejects iframe URLs outside the exact Nexi origin", async () => {
     await page.getByText("Sessione non disponibile.", { exact: false }).waitFor();
     expect(await page.locator("iframe[src^='https://attacker.example']").count()).toBe(0);
     expect(await page.getByRole("button", { name: "Pay" }).isDisabled()).toBe(true);
+    expect(count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+}, 20000);
+
+test("retains prefilled provider email fields without asking the customer again", async () => {
+  const { page, count } = await checkout(false, true);
+  try {
+    await page.locator("#CARDHOLDER_EMAIL").waitFor({ state: "attached" });
+    expect(await page.locator('[data-nexi-field="CARDHOLDER_EMAIL"]').isHidden()).toBe(true);
+    expect(await page.locator("#CARDHOLDER_EMAIL").count()).toBe(1);
     expect(count()).toBe(0);
   } finally {
     await page.close();

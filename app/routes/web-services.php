@@ -47,6 +47,9 @@ Route::get('/services/nexi/result/{order}', [
     NexiController::class, 'result',
 ])->name('nexi.orders.result');
 
+Route::get('/services/nexi/status/{order}', [NexiController::class, 'status'])
+    ->middleware('throttle:60,1')->name('nexi.orders.status');
+
 Route::get('/services/nexi/cancel/{order}', [
     NexiController::class, 'cancel',
 ])->name('nexi.orders.cancel');
