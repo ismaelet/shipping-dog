@@ -1,4 +1,4 @@
-/.vscode
+/.vscode/settings.json
 /.resources
 .env
 .env.nexi-sandbox
