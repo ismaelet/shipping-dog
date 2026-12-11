@@ -70,40 +70,48 @@ The new migration adds the provider order reference, hosted page URL, encrypted 
 
 The older migration `2026_11_05_145202_create_nexi_payments_table.php` also deletes zero-ID address/order-item/order rows and alters key columns. It must not be applied to an existing application database without a backup, orphan/zero-ID review, and explicit database-owner approval. Never run the test script against a development or production database; it refuses database names/users other than the isolated `shipping_dog_test`.
 
-## Testing with the existing development database
+## Testing Build with the existing local development database
 
-The standalone sandbox below is safer. To use the normal development checkout instead, obtain database-owner approval for any pending migrations, use only test orders and data, and approve public exposure of the entire development app. Sandbox confirmation still modifies orders, inventory and seller credits in that database. The Nexi payment method must be explicitly enabled and the sandbox API key configured in the normal Compose environment.
+`compose.nexi-dev.yml` overlays the normal local Compose app. It binds the app to loopback, disables debug and real email/GLS/PayPal/Google credentials, selects Build with the existing sandbox API key, enables secure cookies, and disables external operations. It does not isolate the database: use only your own synthetic test cart. No seeding or migrations are performed by this overlay. `NEXI_DEV_TEST_ORDER_ID` defaults to `0`, which prevents Nexi selection until a specific test order is configured.
 
-The `compose.nexi-dev.yml` overlay disables debug, email delivery, GLS, PayPal and Google credentials and Nexi external operations; it also requires secure session cookies. Never expose the regular development configuration publicly. The overlay still uses the normal development database and existing Vite server, so browse from the development machine with Vite available on `localhost:5173`.
+Use compiled assets rather than the Vite dev server through the tunnel. Stop `vite`, run the frontend build from `app/`, and ensure `app/public/hot` is absent before testing. Do not expose the normal debug configuration.
 
-From the repository root, first start the app with the safety overlay, then start the tunnel and obtain its HTTPS URL and exact proxy IP:
+For the current local test, non-secret runtime settings are in `/tmp/shipping-dog-nexi-dev.env`:
 
-```bash
-docker compose -f compose.yml -f compose.nexi-dev.yml up -d --no-deps app
-docker compose -f compose.yml -f compose.nexi-dev.yml --profile nexi-dev up -d --no-deps nexi-tunnel
-docker compose -f compose.yml -f compose.nexi-dev.yml logs nexi-tunnel
-docker inspect shipping-dog-nexi-tunnel-1 --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+```dotenv
+NEXI_DEV_PUBLIC_URL=https://the-current-host.trycloudflare.com
+NEXI_DEV_TRUSTED_PROXY=the-exact-immediate-proxy-ip
+NEXI_DEV_TEST_ORDER_ID=0
 ```
 
-In the same shell, set `NEXI_DEV_PUBLIC_URL` to the tunnel's HTTPS URL and `NEXI_DEV_TRUSTED_PROXY` to its IP address. Then recreate the app and start the scheduler:
+The proxy IP must be the immediate source address observed by Laravel for connections from the host to the published app port; it is not necessarily the container's own address. Do not trust `*`. From the repository root, define:
 
 ```bash
-export NEXI_DEV_PUBLIC_URL=https://your-tunnel.trycloudflare.com
-export NEXI_DEV_TRUSTED_PROXY=the-tunnel-ip
-docker compose -f compose.yml -f compose.nexi-dev.yml up -d --no-deps app
-docker compose -f compose.yml -f compose.nexi-dev.yml --profile nexi-dev up -d --no-deps nexi-scheduler
+nexidev() {
+  docker compose --env-file .env --env-file /tmp/shipping-dog-nexi-dev.env -f compose.yml -f compose.nexi-dev.yml "$@"
+}
+nexidev config --quiet
+nexidev up -d --no-deps app
+docker compose stop vite
 ```
 
-Verify public `/up` and that an empty JSON POST to `/services/nexi/notification` returns 403 before testing. Browse only through the HTTPS tunnel hostname, create a fresh test order, and use Nexi's documented sandbox cards. The scheduler processes verified payments; email and shipment operations remain pending. A restarted tunnel can change both URL and IP: update both values and recreate the app and scheduler before new attempts. Reconcile existing attempts rather than initializing them again.
-
-To end testing, stop the tunnel and scheduler before restoring the ordinary development configuration:
+Before the hostname is known, use `https://nexi-setup.invalid` for `NEXI_DEV_PUBLIC_URL`, with no cart enabled. After safety settings are active, run the installed tunnel binary in a separate terminal:
 
 ```bash
-docker compose -f compose.yml -f compose.nexi-dev.yml --profile nexi-dev stop nexi-tunnel nexi-scheduler
-docker compose -f compose.yml up -d --no-deps app
+cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000 --protocol http2 --logfile /tmp/shipping-dog-nexi-tunnel.log
 ```
 
-Do not restore the normal app while the public tunnel is running: normal development settings can include debug mode and real-service credentials. Existing HPP sessions retain their original callback URL; reconcile in-flight payments before stopping the tunnel.
+Copy its HTTPS hostname into the runtime environment file and recreate the app with `nexidev up -d --no-deps app`. Verify public `/up` returns 200, unsigned JSON POST `/services/nexi/notification` returns 403, and page assets use public HTTPS URLs. Quick Tunnel DNS may take time to appear at a local resolver; do not bypass TLS certificate validation.
+
+Browse only through the tunnel hostname. Create a fresh test cart, identify its ID, set `NEXI_DEV_TEST_ORDER_ID` to that ID, and recreate the app again. Use only Nexi's documented sandbox cards. After a verified sandbox payment, manually process that exact local payment with `nexidev exec app php artisan nexi:process --payment=ID`; email and GLS remain disabled. Reconcile missed notifications using `nexidev exec app php artisan nexi:reconcile-payment ID`. No local scheduler is started automatically by this overlay.
+
+To stop testing, first stop the exact tunnel process (Ctrl-C in its terminal). Then restore the ordinary app and Vite services:
+
+```bash
+docker compose up -d --no-deps app vite
+```
+
+Do not restore normal credentials/debug while the tunnel is running. A restarted tunnel receives a new hostname: update the runtime file and recreate the app before new attempts. In-flight sessions retain their old callback URLs, so reconcile them before shutting down. The local runtime file is temporary; the original root `.env` is not changed. This procedure never modifies production.
 
 ## Local sandbox setup
 

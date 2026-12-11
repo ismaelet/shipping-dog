@@ -1,0 +1,26 @@
+# Temporary public HTTPS sandbox testing. Always combine with compose.yml.
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:8000:80"
+    environment:
+      APP_DEBUG: "false"
+      APP_URL: ${NEXI_DEV_PUBLIC_URL:-https://nexi-setup.invalid}
+      TRUSTED_PROXIES: ${NEXI_DEV_TRUSTED_PROXY:?Set the exact local proxy address}
+      SESSION_SECURE_COOKIE: "true"
+      NEXI_CHECKOUT: build
+      NEXI_SANDBOX: "true"
+      NEXI_API_KEY: ""
+      NEXI_EXTERNAL_OPERATIONS_ENABLED: "false"
+      NEXI_TEST_ORDER_ID: ${NEXI_DEV_TEST_ORDER_ID:-0}
+      MAIL_MAILER: log
+      MAIL_HOST: ""
+      MAIL_USERNAME: ""
+      MAIL_PASSWORD: ""
+      GLS_CLIENT_ID: ""
+      GLS_CLIENT_PASSWORD: ""
+      GLS_CONTRACT_CODE: ""
+      PAYPAL_CLIENT_ID: ""
+      PAYPAL_CLIENT_SECRET: ""
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
