@@ -23,13 +23,17 @@ class NexiController extends Controller
 {
     public function __construct(private readonly NexiService $nexi) {}
 
-    public function create(Request $request, Order $order): Response
+    public function create(Request $request, Order $order): Response|RedirectResponse
     {
         $this->authorizeCustomer($request, $order);
         abort_unless(in_array((int) $order->status, [0, 1], true), 409);
         abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
 
         $payment = $order->nexiPayments()->latest('id')->first();
+
+        if ($payment?->checkout_mode === 'build' && $payment->canResume()) {
+            return redirect()->route('nexi.orders.build', ['order' => $order, 'payment' => $payment]);
+        }
 
         return $this->paymentView('ecommerce.cart.nexi-start', compact('order', 'payment'));
     }
@@ -40,6 +44,9 @@ class NexiController extends Controller
 
         try {
             $this->nexi->assertConfigured();
+            if (! in_array(config('services.nexi.checkout'), ['hpp', 'build'], true)) {
+                throw new \InvalidArgumentException('Unknown Nexi checkout mode.');
+            }
             [$payment, $initialize] = DB::transaction(function () use ($order, $request) {
                 $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 abort_unless(in_array((int) $order->status, [0, 1], true), 409);
@@ -72,7 +79,7 @@ class NexiController extends Controller
                         && hash_equals($payment->order_fingerprint, app(NexiOrderSnapshot::class)->fingerprint($order)), 409);
 
                     if ($payment->initialization_status === 'ready') {
-                        abort_unless($payment->hosted_page_url && $payment->security_token, 409);
+                        abort_unless($payment->security_token && ($payment->checkout_mode === 'build' ? $payment->build_session_id : $payment->hosted_page_url), 409);
                         abort_unless($payment->canResume(), 409, 'Sessione scaduta. Torna all\'ordine per verificare e riprovare il pagamento.');
 
                         return [$payment, false];
@@ -89,6 +96,7 @@ class NexiController extends Controller
                     'token' => Str::random(64),
                 ]);
                 $payment = $order->nexiPayments()->create([
+                    'checkout_mode' => config('services.nexi.checkout'),
                     'transaction_id' => 'SD'.Str::upper(Str::random(16)),
                     'amount' => $amount,
                     'currency' => 'EUR',
@@ -118,7 +126,8 @@ class NexiController extends Controller
 
         if ($initialize) {
             try {
-                $session = $this->nexi->createHostedPage(
+                $initializer = $payment->checkout_mode === 'build' ? 'createBuildSession' : 'createHostedPage';
+                $session = $this->nexi->{$initializer}(
                     $payment->transaction_id,
                     $payment->amount,
                     route('nexi.orders.result', ['order' => $payment->order_id, 'return_token' => $payment->return_token, 'orderId' => $payment->transaction_id]),
@@ -151,10 +160,119 @@ class NexiController extends Controller
             return redirect()->route('nexi.orders.result', ['order' => $payment->order_id, 'return_token' => $payment->return_token]);
         }
 
+        if ($payment->checkout_mode === 'build') {
+            return redirect()->route('nexi.orders.build', ['order' => $order, 'payment' => $payment]);
+        }
+
         return redirect()->away($payment->hosted_page_url)->withHeaders([
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
         ]);
+    }
+
+    public function build(Request $request, Order $order, NexiPayment $payment): Response|RedirectResponse
+    {
+        $this->authorizeCustomer($request, $order);
+        abort_unless($payment->order_id === $order->id && $payment->checkout_mode === 'build', 404);
+        if (! $payment->canResume()) {
+            return $this->buildResult($payment);
+        }
+        abort_unless(in_array((int) $order->status, [0, 1], true)
+            && PaymentMethod::allowedFor($order)->whereKey(2)->exists()
+            && $order->nexiPayments()->latest('id')->value('id') === $payment->id, 409);
+        try {
+            $flow = $this->nexi->buildState($payment->build_session_id);
+        } catch (Throwable $exception) {
+            Log::warning('Nexi Build session unavailable', ['payment_id' => $payment->id, 'exception' => $exception::class]);
+            abort(503, 'Sessione Nexi non disponibile o scaduta. Contatta l’assistenza prima di riprovare.');
+        }
+
+        return $this->paymentView('ecommerce.cart.nexi-build', compact('order', 'payment', 'flow'));
+    }
+
+    public function finalizeBuild(Request $request, Order $order, NexiPayment $payment): RedirectResponse
+    {
+        $this->authorizeCustomer($request, $order);
+        abort_unless($payment->order_id === $order->id && $payment->checkout_mode === 'build', 404);
+        $request->validate(['privacy' => ['accepted']]);
+        try {
+            // Commit the claim before a potentially charging call, including across independent workers.
+            [$payment, $flow, $finalize] = DB::transaction(function () use ($order, $payment) {
+                $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $payment = NexiPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                if ($payment->finalization_status !== 'not_started' || $payment->status !== 'pending') {
+                    return [$payment, null, false];
+                }
+                abort_unless((int) $order->status === EcommerceHelper::statusFromTag('received')
+                    && (int) $order->payment_method_id === 2
+                    && PaymentMethod::allowedFor($order)->whereKey(2)->exists()
+                    && $order->nexiPayments()->latest('id')->value('id') === $payment->id
+                    && $payment->initialization_status === 'ready'
+                    && $payment->currency === 'EUR'
+                    && $payment->amount === $this->nexi->amountInCents((string) $order->getRawOriginal('price'))
+                    && $payment->order_fingerprint
+                    && hash_equals($payment->order_fingerprint, app(NexiOrderSnapshot::class)->fingerprint($order)), 409);
+                $flow = $this->nexi->buildState($payment->build_session_id);
+                abort_unless(in_array($flow['state'], ['READY_FOR_PAYMENT', 'PAYMENT_COMPLETE', 'REDIRECTED_TO_EXTERNAL_DOMAIN'], true), 409);
+                $finalize = $flow['state'] === 'READY_FOR_PAYMENT';
+                $payment->update([
+                    'finalization_status' => $finalize ? 'processing' : 'complete',
+                    'build_redirect_url' => $flow['url'] ?? null,
+                ]);
+
+                return [$payment, $flow, $finalize];
+            }, 3);
+            if ($finalize) {
+                try {
+                    $flow = $this->nexi->finalizeBuild($payment->build_session_id);
+                    $payment->update(['finalization_status' => 'complete', 'build_redirect_url' => $flow['url'] ?? null]);
+                } catch (Throwable $exception) {
+                    NexiPayment::whereKey($payment->id)->update(['finalization_status' => 'review']);
+                    throw $exception;
+                }
+            }
+            if (($flow['state'] ?? null) === 'PAYMENT_COMPLETE') {
+                app(NexiPaymentReconciliation::class)->reconcile($payment->id);
+            }
+        } catch (HttpExceptionInterface $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::error('Nexi Build payment requires verification', ['payment_id' => $payment->id, 'exception' => $exception::class]);
+            abort(503, 'Pagamento in verifica. Non ripetere il pagamento; contatta l’assistenza.');
+        }
+        if ($payment->status === 'pending' && $payment->build_redirect_url) {
+            return redirect()->away($payment->build_redirect_url)->withHeaders([
+                'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
+
+        return $this->buildResult($payment);
+    }
+
+    public function buildSdk(Request $request, Order $order, NexiPayment $payment): Response
+    {
+        $this->authorizeCustomer($request, $order);
+        abort_unless($payment->order_id === $order->id && $payment->checkout_mode === 'build'
+            && $payment->initialization_status === 'ready', 404);
+        try {
+            $script = $this->nexi->buildSdk($payment->build_sri_hash);
+        } catch (Throwable $exception) {
+            Log::warning('Nexi SDK unavailable', ['payment_id' => $payment->id, 'exception' => $exception::class]);
+            abort(503);
+        }
+
+        return response($script)->withHeaders([
+            'Content-Type' => 'application/javascript; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
+    }
+
+    private function buildResult(NexiPayment $payment): RedirectResponse
+    {
+        return redirect()->route('nexi.orders.result', ['order' => $payment->order_id, 'return_token' => $payment->return_token])
+            ->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
     public function notification(Request $request): Response

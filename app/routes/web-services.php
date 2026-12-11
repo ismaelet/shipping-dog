@@ -34,6 +34,9 @@ Route::prefix('paypal')->name('paypal.')->group(function () {
 Route::prefix('services/nexi')
     ->name('nexi.orders.')
     ->group(function () {
+        Route::get('/build/{order}/{payment}', [NexiController::class, 'build'])->name('build');
+        Route::get('/build/{order}/{payment}/sdk', [NexiController::class, 'buildSdk'])->name('build.sdk');
+        Route::post('/build/{order}/{payment}/finalize', [NexiController::class, 'finalizeBuild'])->name('build.finalize');
         Route::post('/create/{order}', [NexiController::class, 'store'])->name('store');
         Route::get('/create/{order}', [
             NexiController::class, 'create',

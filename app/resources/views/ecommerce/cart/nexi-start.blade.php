@@ -8,7 +8,7 @@
             <input type="hidden" name="retry_payment_id" value="{{ $payment->id }}" />
             <p class="text-center">Verificheremo il pagamento precedente con Nexi. Un nuovo pagamento sarà disponibile solo se Nexi conferma l'annullamento. Se hai già pagato, attendi la conferma.</p>
         @elseif (! $payment || $payment->canResume())
-            <p class="text-center">Continua sul sito sicuro Nexi per pagare con carta. Se hai già pagato, attendi la conferma senza ripetere il pagamento.</p>
+            <p class="text-center">{{ ($payment?->checkout_mode ?? config('services.nexi.checkout')) === 'build' ? 'Continua per inserire i dati della carta nei campi sicuri Nexi su questo sito.' : 'Continua sul sito sicuro Nexi per pagare con carta.' }} Se hai già pagato, attendi la conferma senza ripetere il pagamento.</p>
         @else
             <p class="text-center">Pagamento Nexi in verifica. Contatta l'assistenza prima di riprovare.</p>
         @endif

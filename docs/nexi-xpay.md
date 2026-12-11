@@ -1,4 +1,26 @@
-# Nexi XPay REST Hosted Payment Page
+# Nexi XPay REST checkout
+
+## Embedded XPay Build v3
+
+`NEXI_CHECKOUT=hpp` preserves the redirected checkout by default. `NEXI_CHECKOUT=build` selects embedded card entry for **new attempts**. Each attempt stores its checkout mode; switching the setting never converts an existing HPP or Build session or creates a fallback charge. Alternative payment methods returned by Build are excluded from this integration, preserving the existing separate PayPal checkout.
+
+The customer-authorized initialization POST calls `POST /orders/build` with version `3`, the exact HTTPS merchant origin, EUR amount, immediate capture, and the existing result/cancel/notification URLs. `APP_URL` must be an origin such as `https://shippingdog.com` without a trailing slash, path, query, or custom port. The payment form renders only validated Nexi iframe URLs, and loads Nexi's environment-specific `hfsdk.js` using the returned SRI hash. Because the sandbox SDK does not send cross-origin CORS headers, an authenticated same-origin SDK endpoint fetches the fixed Nexi asset URL without API credentials, verifies its SHA-384 against the session's SRI hash, and serves only matching JavaScript with `nosniff` and no-store headers. Browser-side SRI checks those bytes again. Session IDs, fields, and authentication redirects are encrypted at rest and hidden from model serialization. The API key and notification security token never reach the browser. Card numbers and CVV are collected inside Nexi iframes, never in merchant form fields or backend requests.
+
+After card-method selection, SDK events render the individual card fields. The customer accepts the linked Nexi privacy notice and presses the merchant payment button. A `READY_FOR_PAYMENT` event submits a CSRF-protected POST to our server. The server verifies ownership, latest attempt, current amount/currency/fingerprint, activation, and provider session state; it commits a durable finalization claim under the order lock **before** calling `POST /build/finalize_payment`. Duplicate/concurrent requests cannot call finalization again. A timeout, malformed response, or uncertain finalization is marked `review`, blocks resubmission, and requires order reconciliation. One-step SDK completion never triggers another charge. Server-side `GET /orders/{orderId}` verification and the existing notification/fulfillment path remain the payment authority.
+
+3DS can redirect to a bank authentication page; a trusted server response's HTTPS URL is saved and reused without another finalization call. Browser message origins and iframe sources are checked; messages and operation payloads are not logged. Nexi documents a third-party-cookie requirement: validate real browsers, especially restrictive privacy settings, before launch. A failed SDK/SRI load or unavailable iframe shows an error without silently switching payment methods or creating another session. Build expiry is provider-controlled, not inferred from the HPP 15-minute timeout. A cancelled Build attempt can use the existing verified-cancellation retry path; unavailable/expired sessions without a verified cancellation require operator reconciliation. Browser returns remain informational.
+
+### Build deployment and acceptance
+
+1. Keep `NEXI_CHECKOUT=hpp` while deploying. Review and apply only the new additive `2026_12_11_120000_add_nexi_build_checkout_fields` migration through the normal approved production database process. Existing rows default to HPP; do not roll back this migration while Build sessions exist.
+2. Deploy the changed payment controller/service/model, services configuration, routes, checkout views, and compiled frontend assets. Run the frontend build from `app/`, upload its complete output (assets **and** manifest), and compile Blade views. Do not upload `.env`, storage, or locally cached configuration. A FileZilla-only PHP/view upload is insufficient because Build requires the new JavaScript.
+3. Use a fresh restricted order with method `2` inactive and `NEXI_TEST_ORDER_ID` configured. Set `NEXI_CHECKOUT=build`, retain the correct sandbox/production key selection, and rebuild Laravel's config cache. Choose explicitly whether real email/GLS work is enabled. Confirm terminal support before any live charge.
+4. Verify guest and account checkout, real card-field rendering, validation errors, consent, successful 3DS and frictionless outcomes, declines/cancellation, refresh/back navigation, duplicate submit, missed notifications/reconciliation, and session expiry. Verify exactly one order confirmation and the expected email/shipment operations. Confirm no secrets or card/session payloads are captured by logging or monitoring tools.
+5. To revert **new attempts**, set `NEXI_CHECKOUT=hpp` and rebuild config cache. Preserve Build routes, schema, callbacks, encryption key, and scheduler until all existing attempts are reconciled. To stop all new Nexi checkout, deactivate method `2`.
+
+Local checks include mocked Build API/charging behavior and Chromium tests for dynamic fields, consent, message filtering, and single finalization submission. A real sandbox smoke check on 2026-12-11 used Nexi’s published implicit-capture test terminal: Build v3 initialization and session-state retrieval succeeded, the supplied SDK integrity hash matched, and Chromium rendered the real card number, expiry, CVV, holder name, and holder email iframes. No card data was entered and no payment was submitted in this smoke check. These do not prove merchant-specific production enablement, real card authorization, or bank authentication. Official references: [Build v3](https://developer.nexi.it/en/modalita-di-integrazione/xpay-build/build-versione-3), [initialization](https://developer.nexi.it/en/api/post-orders-build), [finalization](https://developer.nexi.it/it/api/post-build-finalize-payment), and [session state](https://developer.nexi.it/en/api/get-build-state).
+
+## Hosted Payment Page validation history
 
 Status: local sandbox tooling and REST contract tests are implemented. Real REST sandbox payments were validated on 2026-11-08 using Nexi's published implicit-capture test terminal; see the evidence below. **Not production-ready**; merchant-specific and production access remain unverified.
 
@@ -26,6 +48,7 @@ Use the secret manager or local environment file for each environment. **Do not 
 APP_URL=https://your-approved-staging-host
 TRUSTED_PROXIES=
 NEXI_SANDBOX=true
+NEXI_CHECKOUT=hpp
 NEXI_SANDBOX_API_KEY=
 NEXI_API_KEY=
 NEXI_EXTERNAL_OPERATIONS_ENABLED=false

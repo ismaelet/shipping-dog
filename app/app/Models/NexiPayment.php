@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class NexiPayment extends Model
 {
-    protected $hidden = ['hosted_page_url', 'return_token', 'security_token'];
+    protected $hidden = ['hosted_page_url', 'return_token', 'security_token', 'build_session_id', 'build_fields', 'build_redirect_url'];
 
     protected $fillable = [
         'order_fingerprint',
@@ -28,6 +28,12 @@ class NexiPayment extends Model
         'security_token',
         'initialization_status',
         'initialized_at',
+        'checkout_mode',
+        'build_session_id',
+        'build_fields',
+        'build_sri_hash',
+        'finalization_status',
+        'build_redirect_url',
     ];
 
     protected function casts(): array
@@ -39,6 +45,9 @@ class NexiPayment extends Model
             'fulfilled_at' => 'datetime',
             'initialized_at' => 'datetime',
             'security_token' => 'encrypted',
+            'build_session_id' => 'encrypted',
+            'build_fields' => 'encrypted:array',
+            'build_redirect_url' => 'encrypted',
         ];
     }
 
@@ -52,7 +61,9 @@ class NexiPayment extends Model
         return $this->status === 'pending'
             && ! $this->sessionExpired()
             && $this->initialization_status === 'ready'
-            && filled($this->hosted_page_url)
+            && ($this->checkout_mode === 'build'
+                ? filled($this->build_session_id) && $this->finalization_status === 'not_started'
+                : filled($this->hosted_page_url))
             && filled($this->security_token);
     }
 
@@ -65,6 +76,8 @@ class NexiPayment extends Model
 
     private function sessionExpired(): bool
     {
-        return ! $this->initialized_at || $this->initialized_at->lte(now()->subMinutes(15));
+        // Build expiry is determined by Nexi, not the HPP URL lifetime.
+        return $this->checkout_mode !== 'build'
+            && (! $this->initialized_at || $this->initialized_at->lte(now()->subMinutes(15)));
     }
 }

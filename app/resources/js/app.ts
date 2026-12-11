@@ -8,6 +8,10 @@ import { themeSwitcherSetup } from "./theme";
 import customProductEditor from "./components/custom-product-editor";
 import portfolioUpload from "./components/portfolio-upload";
 import portfolioSorter from "./components/portfolio-sorter";
+import { setupNexiBuild } from "./nexi-build";
+
+document.addEventListener("DOMContentLoaded", setupNexiBuild);
+document.addEventListener("livewire:navigated", setupNexiBuild);
 
 document.addEventListener("alpine:init", () => {
   window.Alpine.data("customProductEditor", customProductEditor);
