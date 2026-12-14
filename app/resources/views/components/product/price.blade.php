@@ -12,8 +12,8 @@
     @if ($product->userIsOwner())
         {{-- Price when there's a discount --}}
         <div class="flex flex-wrap items-center gap-4">
-            <p class="product-price">{{ $product->fullPriceString() }}</p>
-            <p class="text-danger-400 text-lg font-semibold line-through">{{ $product->sellerPriceString() }}</p>
+            <p class="product-price">{{ $product->customerPriceString() }}</p>
+            <p class="text-danger-400 text-lg font-semibold line-through">{{ $product->fullPriceString() }}</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
