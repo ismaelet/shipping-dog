@@ -28,6 +28,8 @@ Route::get('/search', [SearchController::class, 'index'])->name('search');
 /**
  * * Shop
  */
+Route::view('/offerte', 'ecommerce.offers', ['title' => 'Offerte', 'location' => 'offers'])->name('offers');
+
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
 
 Route::get('/artist', function () {

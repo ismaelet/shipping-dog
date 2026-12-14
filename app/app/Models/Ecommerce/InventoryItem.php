@@ -23,6 +23,34 @@ class InventoryItem extends Model
         'logo_id',
     ];
 
+    public function offerPrice(): ?float
+    {
+        if ($this->product) {
+            return round($this->product->sellerPrice(), 2);
+        }
+
+        $price = $this->type?->price;
+
+        return $price ? round(($price->price - $price->gain_w / .75) * .9, 2) : null;
+    }
+
+    public function originalPrice(): ?float
+    {
+        $price = $this->product?->productPrice() ?? $this->type?->price?->price;
+
+        return $price === null ? null : (float) $price;
+    }
+
+    public function discountPercentage(): int
+    {
+        $original = $this->originalPrice();
+        $offer = $this->offerPrice();
+
+        return $original > 0 && $offer !== null
+            ? max(0, (int) round((1 - $offer / $original) * 100))
+            : 0;
+    }
+
     /**
      * Lifecycle hooks
      */

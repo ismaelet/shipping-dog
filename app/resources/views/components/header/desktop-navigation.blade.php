@@ -19,7 +19,14 @@
 				])
 				@if (isset($link['loc']) && $location === $link['loc']) aria-current="page" @endif
 			>
-				{{ $link['title'] }}
+				@if (!empty($link['featured']))
+					<span class="bg-primary-400/15 text-primary-400 flex items-center gap-2 rounded-full px-4 py-2">
+						<x-icon-discount class="size-4" />
+						{{ $link['title'] }}
+					</span>
+				@else
+					{{ $link['title'] }}
+				@endif
 
 				@if (isset($link['dropdown']))
 					<x-icon-arrow-simple-down class="w-4 shrink-0" />

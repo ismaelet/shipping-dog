@@ -50,7 +50,7 @@
 				@else
 					<a
 						href="{{ $link['url'] }}"
-						class="flex items-center gap-4 pl-4"
+						@class(['flex items-center gap-4 pl-4 rounded-full', 'bg-primary-400/15 text-primary-400' => !empty($link['featured'])])
 					>
 						<x-dynamic-component
 							class="size-5 shrink-0"

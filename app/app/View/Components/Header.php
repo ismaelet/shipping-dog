@@ -95,6 +95,13 @@ class Header extends Component
                 'icon' => 'shop',
             ],
             [
+                'title' => 'Offerte',
+                'loc' => 'offers',
+                'url' => route('offers'),
+                'featured' => true,
+                'icon' => 'discount',
+            ],
+            [
                 'title' => 'Preferiti',
                 'loc' => 'wishlist',
                 'url' => route('user-dashboard.wishlist'),
