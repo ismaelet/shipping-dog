@@ -3,6 +3,8 @@
 namespace App\Livewire\Product\Options;
 
 use App\Models\Ecommerce\Product;
+use App\Services\Ecommerce\InventoryOffers;
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -25,12 +27,15 @@ class Color extends Component
      */
     public int $selectedColorId;
 
+    public Collection $colors;
+
     /**
      * Lifecycle method: Mount the component
      */
     public function mount()
     {
         $this->selectedColorId = $this->defaultColorId;
+        $this->colors = app(InventoryOffers::class)->options($this->product)['colors'];
     }
 
     /**

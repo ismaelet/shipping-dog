@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Ecommerce;
 
 use App\Actions\Designs\EditDesign;
 use App\Http\Controllers\Controller;
+use App\Models\Ecommerce\InventoryItem;
 use App\Models\Ecommerce\Product;
 use App\Models\Warning;
+use App\Services\Ecommerce\InventoryCart;
+use App\Services\Ecommerce\InventoryOffers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,19 +24,38 @@ class ProductController extends Controller
             ! $product?->id ||
             ! $product?->seller ||
             $product->trashed() ||
-            ($product->status == 0 && ! $product->userIsOwner() && ! is_admin())
+            ($product->status == 0 && ! $product->userIsOwner() && ! is_admin()
+                && ! InventoryItem::where('product_id', $product->id)->exists())
         ) {
             return redirect()->route('shop');
         }
 
-        if ($request->color_id) {
-            $product->color_id = $request->color_id;
-        }
+        $request->validate([
+            'color_id' => ['nullable', 'integer', 'min:0'],
+            'size_id' => ['nullable', 'integer', 'min:0'],
+            'position_id' => ['nullable', 'integer', 'min:0'],
+            'logo_id' => ['nullable', 'integer', 'min:0'],
+        ]);
+        app(InventoryCart::class)->expire();
+        $options = app(InventoryOffers::class)->options($product);
+        $productColors = $options['colors'];
+        $defaultColor = $productColors->firstWhere('id', $request->integer('color_id') ?: $product->color_id)
+            ?? $productColors->first();
+        $defaultSize = $options['sizes']->firstWhere('id', $request->integer('size_id')) ?? $options['sizes']->first();
+        $defaultPosition = $options['positions']->firstWhere('id', $request->integer('position_id') ?: $product->position_id)
+            ?? $options['positions']->first();
+        $defaultLogo = $options['logos']->firstWhere('id', $request->integer('logo_id'));
+        $defaultLogoId = $request->has('logo_id')
+            ? ($defaultLogo?->id ?? 0)
+            : ($product->logo()?->id ?? 0);
 
-        if ($request->position_id) {
-            $product->position_id = $request->position_id;
+        if ($defaultColor) {
+            $product->color_id = $defaultColor->id;
         }
-
+        if ($defaultPosition) {
+            $product->position_id = $defaultPosition->id;
+        }
+        $product->logo_id = $defaultLogoId;
         $title = $product->name;
         $thumbnail = $product->image(1024);
 
@@ -65,12 +87,6 @@ class ProductController extends Controller
 
         $productsWithSameDesign = $relatedGarments->merge($relatedAccessories);
 
-        $productColors = $product->colors;
-
-        $defaultColor = $productColors->firstWhere('id', $product->color_id) ?? $productColors->first();
-        $defaultSize = $product->type->sizes->first();
-        $defaultPosition = $product->type->positions->first();
-
         $warning = Warning::currentWarning();
 
         $breadcrumbs = [
@@ -88,6 +104,7 @@ class ProductController extends Controller
             'defaultColor' => $defaultColor,
             'defaultSize' => $defaultSize,
             'defaultPosition' => $defaultPosition,
+            'defaultLogoId' => $defaultLogoId,
             'warning' => $warning,
             'breadcrumbs' => $breadcrumbs,
             'productsWithSameDesign' => $productsWithSameDesign,

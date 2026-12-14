@@ -19,12 +19,48 @@
     </style>
 @endpushOnce
 
+<div class="grid gap-8">
+    <x-product.price :product="$pricedProduct" :$inventoryItem />
+
+    @if ($showOptions)
+        <div class="grid gap-4">
+            @if ($options['colors']->isNotEmpty())
+                <livewire:product.options.color :product="$product" :defaultColorId="$colorId" />
+            @endif
+            @if ($options['sizes']->isNotEmpty())
+                <x-product.options.size :product="$product" :sizes="$options['sizes']" :defaultSizeId="$sizeId" />
+            @endif
+            @if ($product->type->gender)
+                <x-product.options.gender :$product />
+            @endif
+            @if ($product->type->variants->count() || $product->type->main_type)
+                <x-product.variants :$product :productColors="$options['colors']" />
+            @endif
+            @if ($options['positions']->isNotEmpty())
+                <livewire:product.options.position :$product :defaultPositionId="$positionId" />
+            @endif
+            @if ($options['logos']->isNotEmpty())
+                <x-product.options.logo :$product :logos="$options['logos']" :selectedLogoId="$logoId" />
+            @endif
+        </div>
+        @if ($warning)
+            <x-alert type="error" :message="$warning->message" />
+        @endif
+    @endif
+
+    @error('offer')
+        <p role="alert" class="text-danger-400">{{ $message }}</p>
+    @enderror
+    @error('quantity')
+        <p role="alert" class="text-danger-400">{{ $message }}</p>
+    @enderror
+
 <form
-    class="mt-8 grid grid-cols-1 gap-2 sm:flex sm:gap-0"
+    class="grid grid-cols-1 gap-2 sm:flex sm:gap-0"
     wire:submit.prevent="addToCart"
     x-data="{
     quantity: @entangle('quantity'),
-    maxQuantity: @js($maxQuantity),
+    maxQuantity: @entangle('maxQuantity'),
 
     decrease() {
         this.quantity = Math.max(1, Number(this.quantity || 1) - 1)
@@ -65,12 +101,14 @@
         </button>
     </label>
 
-    <x-button type="submit" class="relative grow sm:rounded-l-none">
+    <x-button type="submit" wire:loading.attr="disabled" class="relative grow sm:rounded-l-none">
         <span class="contents" wire:loading.class="invisible">
             Aggiungi al carrello
-            <x-icon-bag class="size-[1.25em]!" />
+            <x-icon-bag />
         </span>
 
-        <x-icon-loading class="absolute h-4 w-12" wire:loading />
+        <span class="absolute h-4 w-12" wire:loading><x-icon-loading /></span>
     </x-button>
 </form>
+
+</div>

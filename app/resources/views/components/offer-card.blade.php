@@ -31,7 +31,7 @@
                 <span class="text-sm">Prezzo non disponibile</span>
             @endif
         </div>
-        <x-button disabled variant="plain" size="sm" class="w-full py-2 font-sans! font-bold filter-none!">Visualizza prodotto</x-button>
+        <x-button :href="route('offers.product', $item)" variant="plain" size="sm" class="w-full py-2 font-sans! font-bold filter-none!">Visualizza prodotto</x-button>
         <x-button wire:click="addToCart({{ $item->id }})" wire:loading.attr="disabled" variant="secondary" size="sm" class="bg-background-400 w-full [--_padding-y:0.875rem] font-sans! font-bold filter-none!">Aggiungi al carrello</x-button>
     </div>
 </article>

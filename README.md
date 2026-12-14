@@ -46,6 +46,10 @@ Nexi supports redirected Hosted Payment Page checkout (the default, `NEXI_CHECKO
 Offerte purchases reserve one already printed inventory item for 24 hours. Reserved
 items are hidden from the offers catalog. Removing the cart line releases the item;
 expired unpaid lines are removed automatically and cart totals are recalculated.
+“Visualizza prodotto” opens the product page with the stocked colour, size, print
+position and logo selected. Selecting a matching available variant on any product
+page shows its offer price and reserves that inventory item when added to the cart.
+Changing a detail restores regular pricing unless another stocked variant matches.
 Offer prices cannot fall below the platform default minimum calculated by
 `ProductPriceCalculator`, regardless of seller or product-specific prices.
 Inventory purchases retain their offer price and never generate seller earnings or

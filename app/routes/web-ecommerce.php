@@ -6,6 +6,7 @@ use App\Http\Controllers\Ecommerce\Cart\CartAddressController;
 use App\Http\Controllers\Ecommerce\Cart\CartPaymentController;
 use App\Http\Controllers\Ecommerce\Cart\CartPromotionsController;
 use App\Http\Controllers\Ecommerce\CartController;
+use App\Http\Controllers\Ecommerce\OfferProductController;
 use App\Http\Controllers\Ecommerce\Order\OrderFindController;
 use App\Http\Controllers\Ecommerce\OrderController;
 use App\Http\Controllers\Ecommerce\ProductController;
@@ -28,6 +29,8 @@ Route::get('/search', [SearchController::class, 'index'])->name('search');
 /**
  * * Shop
  */
+Route::get('/offerte/{inventoryItem}/prodotto', OfferProductController::class)->name('offers.product');
+
 Route::view('/offerte', 'ecommerce.offers', ['title' => 'Offerte', 'location' => 'offers'])->name('offers');
 
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');

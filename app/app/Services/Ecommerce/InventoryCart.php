@@ -6,7 +6,6 @@ use App\Helpers\EcommerceHelper;
 use App\Models\Ecommerce\InventoryItem;
 use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\OrderItem;
-use App\Models\Ecommerce\Product;
 use App\Models\NexiPayment;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -34,28 +33,7 @@ class InventoryCart
                 throw ValidationException::withMessages(['offer' => 'Il prezzo di questa offerta non è disponibile.']);
             }
 
-            // A stock record can predate its catalog product. Create a hidden product
-            // only in that case, so cart rendering and fulfillment use existing APIs.
-            $product = $stock->product;
-            if (! $product) {
-                if (! $stock->type) {
-                    throw ValidationException::withMessages(['offer' => 'I dettagli di questa offerta non sono disponibili.']);
-                }
-                $product = Product::create([
-                    'name' => $stock->design?->name ?? $stock->type->name,
-                    'design_id' => $stock->design_id,
-                    'user_id' => $stock->design?->user_id ?? 1,
-                    'type_id' => $stock->type_id,
-                    'color_id' => $stock->color_id,
-                    'status' => false,
-                ]);
-                $product->specific_price()->create([
-                    'price' => $stock->type->price->price,
-                    'gain_w' => $stock->type->price->gain_w,
-                    'gain_c' => $stock->type->price->gain_c,
-                ]);
-                $stock->update(['product_id' => $product->id]);
-            }
+            $product = app(InventoryProduct::class)->resolve($stock);
 
             $line = OrderItem::create([
                 'order_id' => $order->id,

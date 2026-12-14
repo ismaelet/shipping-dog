@@ -12,7 +12,7 @@
     <x-product.options.label class="">Colore</x-product.options.label>
 
     <div class="flex flex-wrap gap-2">
-        @foreach ($product->colors as $color)
+        @foreach ($colors as $color)
             <label
                 class="color-option-wrapper border-border-400 hover:border-primary-400 cursor-pointer rounded-full border-2 p-1 transition-colors"
                 title="{{ $color->name }}"
@@ -22,7 +22,7 @@
                     name="color_id"
                     class="sr-only"
                     value="{{ $color->id }}"
-                    @checked($product->color?->id ? $color->id == $product->color->id : $loop->first)
+                    @checked($color->id == $selectedColorId)
                     wire:model.live="selectedColorId"
                 />
 

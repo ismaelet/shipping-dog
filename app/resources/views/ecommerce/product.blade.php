@@ -4,7 +4,7 @@
 
         <x-breadcrumbs :$breadcrumbs class="mt-8" />
 
-        <x-product.data :$product :$productColors :$defaultColor :$defaultSize :$defaultPosition :$warning />
+        <x-product.data :$product :$productColors :$defaultColor :$defaultSize :$defaultPosition :$defaultLogoId :$warning />
 
         <x-product.tags :$product />
 

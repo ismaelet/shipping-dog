@@ -1,7 +1,7 @@
-@props(['product'])
+@props(['product', 'sizes' => null, 'defaultSizeId' => null])
 
 @php
-    $sizes = $product->type->sizes;
+    $sizes ??= $product->type->sizes;
     $showTable = $product->type->measures?->count() && $product->type->category == 'c';
 
     $label = $product->type->category == 'c' ? 'Taglia' : 'Dimensione';
@@ -37,7 +37,7 @@
                     type="radio"
                     name="size_id"
                     value="{{ $size->id }}"
-                    @checked($loop->first)
+                    @checked($size->id == $defaultSizeId)
                     @click="$dispatch('change-size', { id: {{ $size->id }} })"
                 />
                 {{ $size->name }}

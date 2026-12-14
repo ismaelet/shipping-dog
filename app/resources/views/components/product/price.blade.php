@@ -1,3 +1,5 @@
+@props(['product', 'inventoryItem' => null])
+
 @pushOnce('styles')
     <style>
         .product-price {
@@ -9,7 +11,17 @@
 @endpushOnce
 
 <div class="">
-    @if ($product->userIsOwner())
+    @if ($inventoryItem)
+        <div data-inventory-offer="{{ $inventoryItem->id }}">
+            <div class="flex flex-wrap items-center gap-4">
+                <p class="product-price">{{ price($inventoryItem->offerPrice()) }}</p>
+                @if ($product->fullPrice() > $inventoryItem->offerPrice())
+                    <p class="text-danger-400 text-lg font-semibold line-through">{{ $product->fullPriceString() }}</p>
+                @endif
+            </div>
+            <p class="text-primary-300 mt-1 text-sm">Offerta per questa variante già pronta, fino a esaurimento.</p>
+        </div>
+    @elseif ($product->userIsOwner())
         {{-- Price when there's a discount --}}
         <div class="flex flex-wrap items-center gap-4">
             <p class="product-price">{{ $product->customerPriceString() }}</p>

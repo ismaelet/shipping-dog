@@ -1,6 +1,6 @@
 @use('App\Models\Ecommerce\Product\ProductSize')
 
-@props(['product', 'productColors', 'defaultColor', 'defaultSize', 'defaultPosition', 'warning'])
+@props(['product', 'productColors', 'defaultColor', 'defaultSize', 'defaultPosition', 'defaultLogoId', 'warning'])
 
 @pushOnce('styles')
     <style>
@@ -70,53 +70,17 @@
                     </p>
                 </div>
 
-                {{-- Price --}}
-                <x-product.price :$product />
+                <livewire:product.add-to-cart
+                    :product="$product"
+                    :colorId="$defaultColor?->id"
+                    :sizeId="$defaultSize?->id"
+                    :positionId="$defaultPosition?->id"
+                    :logoId="$defaultLogoId"
+                    :showOptions="true"
+                    :warning="$warning"
+                />
 
-                {{-- Options --}}
-                <div class="grid grid-cols-1 gap-4">
-                    {{-- Colors --}}
-                    @if ($product->colors->count())
-                        <livewire:product.options.color :$product :defaultColorId="$defaultColor->id" />
-                    @endif
-
-                    {{-- Size --}}
-                    @if ($product->type->sizes->count())
-                        <x-product.options.size :$product :defaultSizeId="$defaultSize->id" />
-                    @endif
-
-                    {{-- Gender --}}
-                    @if ($product->type->gender)
-                        <x-product.options.gender :$product />
-                    @endif
-
-                    @if ($product->type->variants->count() || $product->type->main_type)
-                        <x-product.variants :product="$product" :productColors="$productColors" />
-                    @endif
-
-                    {{-- Position --}}
-                    <livewire:product.options.position :product="$product" :defaultPositionId="$defaultPosition->id" />
-
-                    {{-- Logos --}}
-                    @if ($product->logoGroup())
-                        {{-- <x-product.options.logo :$product /> --}}
-                    @endif
-                </div>
-
-                <div class="mar-t-4 grid grid-cols-1 gap-4">
-                    {{-- Warning --}}
-                    @if ($warning)
-                        <x-alert type="error" :message="$warning->message" />
-                    @endif
-
-                    {{-- Add to cart --}}
-                    <livewire:product.add-to-cart
-                        :product="$product"
-                        :colorId="$defaultColor?->id"
-                        :sizeId="$defaultSize?->id"
-                        :positionId="$defaultPosition?->id"
-                    />
-
+                <div class="grid gap-4">
                     {{-- Blank product --}}
                     @if (! $product->isCustom() && $product->blankProduct())
                         <p class="">

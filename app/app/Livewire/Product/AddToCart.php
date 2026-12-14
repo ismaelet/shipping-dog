@@ -4,10 +4,16 @@ namespace App\Livewire\Product;
 
 use App\Models\Ecommerce\OrderItem;
 use App\Models\Ecommerce\Product;
+use App\Models\Ecommerce\Product\ProductColor;
+use App\Models\Ecommerce\Product\ProductPosition;
+use App\Models\Warning;
 use App\Services\Ecommerce\CartResolver;
+use App\Services\Ecommerce\InventoryCart;
+use App\Services\Ecommerce\InventoryOffers;
 use App\Services\Ecommerce\OrderItemAmountCalculator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -29,6 +35,7 @@ class AddToCart extends Component
     /**
      * Property: The maximum quantity allowed for the product
      */
+    #[Locked]
     public int $maxQuantity = 999;
 
     /**
@@ -51,12 +58,37 @@ class AddToCart extends Component
      */
     public ?int $logoId = null;
 
+    #[Locked]
+    public ?int $offeredInventoryId = null;
+
+    #[Locked]
+    public bool $showOptions = false;
+
+    #[Locked]
+    public ?Warning $warning = null;
+
+    public function mount(): void
+    {
+        $this->colorId ??= $this->product->color_id ?: null;
+        $this->sizeId ??= $this->product->type->sizes->first()?->id;
+        $this->positionId ??= $this->product->positions()->first()?->id;
+        $this->logoId ??= $this->product->logo()?->id ?? 0;
+    }
+
     /**
      * Lifecycle hook: Render the component view
      */
     public function render(): View
     {
-        return view('livewire.product.add-to-cart');
+        $inventoryItem = app(InventoryOffers::class)->find(
+            $this->product, $this->colorId, $this->sizeId, $this->positionId, $this->logoId,
+        );
+        $this->offeredInventoryId = $inventoryItem?->id;
+        $this->maxQuantity = $inventoryItem ? 1 : 999;
+        $pricedProduct = $this->configuredProduct();
+        $options = $this->showOptions ? app(InventoryOffers::class)->options($this->product) : [];
+
+        return view('livewire.product.add-to-cart', compact('inventoryItem', 'pricedProduct', 'options'));
     }
 
     /**
@@ -64,15 +96,26 @@ class AddToCart extends Component
      */
     public function addToCart(): void
     {
-        // Validate the quantity
+        $inventoryItem = app(InventoryOffers::class)->find(
+            $this->product, $this->colorId, $this->sizeId, $this->positionId, $this->logoId,
+        );
+        if ($this->offeredInventoryId && ! $inventoryItem) {
+            throw ValidationException::withMessages(['offer' => 'Questa offerta non è più disponibile. Controlla il prezzo prima di riprovare.']);
+        }
         $this->validate([
-            'quantity' => ['required', 'integer', 'min:1', 'max:'.$this->maxQuantity],
+            'quantity' => ['required', 'integer', 'min:1', 'max:'.($inventoryItem ? 1 : 999)],
         ]);
 
-        // Create the order item
-        DB::transaction(function (): void {
-            $this->createOrderItem();
-        });
+        if ($inventoryItem) {
+            app(InventoryCart::class)->add($inventoryItem->id);
+        } else {
+            if (! $this->product->status && ! $this->product->userIsOwner() && ! is_admin()) {
+                throw ValidationException::withMessages(['offer' => 'Questa variante non è disponibile.']);
+            }
+            DB::transaction(function (): void {
+                $this->createOrderItem();
+            });
+        }
 
         // Dispatch an event to update the cart
         $this->dispatch('update-cart');
@@ -89,6 +132,8 @@ class AddToCart extends Component
     public function updateColor(int $id): void
     {
         $this->colorId = $id;
+        $this->quantity = 1;
+        $this->resetErrorBag();
     }
 
     /**
@@ -98,6 +143,8 @@ class AddToCart extends Component
     public function updateSize(int $id): void
     {
         $this->sizeId = $id;
+        $this->quantity = 1;
+        $this->resetErrorBag();
     }
 
     /**
@@ -107,6 +154,8 @@ class AddToCart extends Component
     public function updatePosition(int $id): void
     {
         $this->positionId = $id;
+        $this->quantity = 1;
+        $this->resetErrorBag();
     }
 
     /**
@@ -116,6 +165,24 @@ class AddToCart extends Component
     public function updateLogo(int $id): void
     {
         $this->logoId = $id;
+        $this->quantity = 1;
+        $this->resetErrorBag();
+    }
+
+    private function configuredProduct(): Product
+    {
+        $product = clone $this->product;
+        if ($this->colorId !== null) {
+            $product->color_id = $this->colorId;
+            $product->setRelation('color', ProductColor::find($this->colorId));
+        }
+        if ($this->positionId !== null) {
+            $product->position_id = $this->positionId;
+            $product->setRelation('position', ProductPosition::find($this->positionId));
+        }
+        $product->logo_id = $this->logoId ?? 0;
+
+        return $product;
     }
 
     /**
@@ -123,25 +190,36 @@ class AddToCart extends Component
      */
     private function createOrderItem(): void
     {
+        $product = $this->configuredProduct();
+
         // Get the cart
         $order = app(CartResolver::class)->getOrCreate();
 
         // Get the selected color, or default to the first available color
-        $color = $this->product->colors->firstWhere('id', $this->colorId);
+        $color = $product->colors->firstWhere('id', $this->colorId);
 
         if (! $color) {
-            throw new \RuntimeException('Il colore selezionato non è valido per questo prodotto. Prodotto: '.$this->product->id.'. Colore selezionato: '.$this->colorId);
+            throw ValidationException::withMessages(['offer' => 'Il colore selezionato non è valido per questo prodotto.']);
+        }
+
+        foreach (['sizeId' => $product->type->sizes, 'positionId' => $product->positions()] as $property => $choices) {
+            if ($choices->isNotEmpty() && ! $choices->contains('id', $this->{$property})) {
+                throw ValidationException::withMessages(['offer' => 'La variante selezionata non è valida per questo prodotto.']);
+            }
+        }
+        if ($this->logoId && ! $product->logos()?->contains('id', $this->logoId)) {
+            throw ValidationException::withMessages(['offer' => 'Il logo selezionato non è valido per questo prodotto.']);
         }
 
         // Check if the order item already exists in the cart
         $orderItem = OrderItem::where('order_id', $order->id)
-            ->where('product_id', $this->product->id)
+            ->where('product_id', $product->id)
             ->where('color_id', $color->id)
             ->where('size_id', $this->sizeId)
             ->where('position_id', $this->positionId)
             ->where('logo_id', $this->logoId)
-            ->where('design_id', $this->product->design_id)
-            ->where('type_id', $this->product->type->id)
+            ->where('design_id', $product->design_id)
+            ->where('type_id', $product->type->id)
             ->where('credit', false)
             ->whereNull('inventory_item_id')
             ->first();
@@ -151,7 +229,7 @@ class AddToCart extends Component
             $orderItem->quantity += $this->quantity;
 
             $amounts = app(OrderItemAmountCalculator::class)->calculate(
-                product: $this->product,
+                product: $product,
                 color: $color,
                 quantity: $orderItem->quantity,
             );
@@ -163,13 +241,13 @@ class AddToCart extends Component
         } else {
             // Create a new order item
             $amounts = app(OrderItemAmountCalculator::class)->calculate(
-                product: $this->product,
+                product: $product,
                 color: $color,
                 quantity: $this->quantity,
             );
 
             OrderItem::create([
-                'product_id' => $this->product->id,
+                'product_id' => $product->id,
                 'color_id' => $color->id,
                 'size_id' => $this->sizeId,
                 'position_id' => $this->positionId,
@@ -177,10 +255,10 @@ class AddToCart extends Component
                 'quantity' => $this->quantity,
                 'user_id' => Auth::id(),
                 'order_id' => $order->id,
-                'seller_id' => $this->product->seller->id,
-                'design_id' => $this->product->design_id,
-                'type_id' => $this->product->type->id,
-                'gender_id' => $this->product->type->gender?->id,
+                'seller_id' => $product->seller->id,
+                'design_id' => $product->design_id,
+                'type_id' => $product->type->id,
+                'gender_id' => $product->type->gender?->id,
 
                 ...$amounts,
             ]);

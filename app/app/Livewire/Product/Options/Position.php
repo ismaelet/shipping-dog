@@ -3,6 +3,7 @@
 namespace App\Livewire\Product\Options;
 
 use App\Models\Ecommerce\Product;
+use App\Services\Ecommerce\InventoryOffers;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Component;
 
@@ -34,7 +35,7 @@ class Position extends Component
     public function mount()
     {
         $this->selectedPositionId = $this->defaultPositionId;
-        $this->positions = $this->product->positions();
+        $this->positions = app(InventoryOffers::class)->options($this->product)['positions'];
     }
 
     /**
