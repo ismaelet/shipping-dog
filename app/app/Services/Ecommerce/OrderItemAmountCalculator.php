@@ -7,6 +7,27 @@ use App\Models\Ecommerce\Product\ProductColor;
 
 final class OrderItemAmountCalculator
 {
+    public function inventoryAmounts(float $original, float $offer, bool $credit = false): array
+    {
+        return [
+            'quantity' => 1,
+            'unit_amount_before_discount' => $original,
+            'total_amount_before_discount' => $original,
+            'unit_discount' => max(0, $original - $offer),
+            'total_discount' => max(0, $original - $offer),
+            'unit_amount_after_discount' => $offer,
+            'total_amount_after_discount' => $offer,
+            'unit_amount_to_pay' => $credit ? 0 : $offer,
+            'total_amount_to_pay' => $credit ? 0 : $offer,
+            'unit_seller_earnings_before_reduction' => 0,
+            'total_seller_earnings_before_reduction' => 0,
+            'unit_seller_reduction' => 0,
+            'total_seller_reduction' => 0,
+            'unit_seller_earnings_after_reduction' => 0,
+            'total_seller_earnings_after_reduction' => 0,
+        ];
+    }
+
     public function calculate(
         Product $product,
         ?ProductColor $color,

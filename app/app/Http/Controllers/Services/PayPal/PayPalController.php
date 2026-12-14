@@ -6,8 +6,10 @@ use App\Helpers\EcommerceHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Ecommerce\Address;
 use App\Models\Ecommerce\Order;
+use App\Services\Ecommerce\InventoryCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use stdClass;
@@ -55,6 +57,14 @@ class PayPalController extends Controller
      */
     public function create(Request $request): RedirectResponse
     {
+        app(InventoryCart::class)->expire((int) $request->order_id);
+
+        // Serialize checkout initialization with stock expiry and cart changes.
+        return DB::transaction(fn () => $this->createCheckout($request));
+    }
+
+    private function createCheckout(Request $request): RedirectResponse
+    {
         // Get the order
         $order = Order::with([
             'address',
@@ -62,7 +72,10 @@ class PayPalController extends Controller
             'order_items.product_with_trashed',
             'order_items.seller',
             'order_items.type',
-        ])->findOrFail($request->order_id);
+        ])->lockForUpdate()->findOrFail($request->order_id);
+
+        abort_if($order->isEmpty(), 409, 'Checkout scaduto. Riapri il carrello.');
+        app(InventoryCart::class)->assertReserved($order);
 
         // Set the headers
         $headers = [
@@ -116,35 +129,49 @@ class PayPalController extends Controller
      */
     public function capture(Order $order): RedirectResponse
     {
-        $order->load('order_items.type', 'order_items.product.type');
+        app(InventoryCart::class)->expire($order->id);
 
-        // Set the headers
-        $headers = [
-            'Content-Type' => 'application/json',
-            'Authorization' => $this->authorization(),
-        ];
+        return DB::transaction(function () use ($order) {
+            $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ((int) $order->status >= EcommerceHelper::statusFromTag('confirmed')) {
+                return redirect($order->recapUrlWithToken());
+            }
+            abort_unless($order->token && ! $order->isEmpty(), 409, 'Checkout scaduto. Riapri il carrello.');
+            if (request()->filled('token')) {
+                abort_unless(hash_equals($order->token, (string) request('token')), 409);
+            }
+            app(InventoryCart::class)->assertReserved($order);
 
-        // Set the endpoint
-        $endpoint = $this->captureEndpoint($order);
+            $order->load('order_items.type', 'order_items.product.type');
 
-        // Send the request
-        $response = $this->sendRequest(
-            headers: $headers,
-            endpoint: $endpoint
-        );
+            // Set the headers
+            $headers = [
+                'Content-Type' => 'application/json',
+                'Authorization' => $this->authorization(),
+            ];
 
-        // Get the payment status
-        $paymentStatus = $response->status ?? null;
+            // Set the endpoint
+            $endpoint = $this->captureEndpoint($order);
 
-        // Error handling
-        if ($paymentStatus != 'COMPLETED') {
-            return $this->error($response, $order);
-        }
+            // Send the request
+            $response = $this->sendRequest(
+                headers: $headers,
+                endpoint: $endpoint
+            );
 
-        // Confirm the order
-        $order->confirm();
+            // Get the payment status
+            $paymentStatus = $response->status ?? null;
 
-        return redirect($order->recapUrlWithToken());
+            // Error handling
+            if ($paymentStatus != 'COMPLETED') {
+                return $this->error($response, $order);
+            }
+
+            // Confirm the order
+            $order->confirm();
+
+            return redirect($order->recapUrlWithToken());
+        });
     }
 
     /**

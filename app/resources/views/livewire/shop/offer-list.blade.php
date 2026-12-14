@@ -11,6 +11,9 @@
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cerca tra le offerte…" class="text-heading-400 min-w-0 border-0 bg-transparent text-sm outline-none" />
         </label>
     </header>
+    @error('offer')
+        <p role="alert" class="text-danger-400 mb-6">{{ $message }}</p>
+    @enderror
     <div class="grid min-w-0 grid-cols-1 gap-8 md:grid-cols-[15rem_minmax(0,1fr)]">
         <aside class="space-y-6">
             <div class="space-y-3">

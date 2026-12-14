@@ -3,6 +3,7 @@
 namespace App\Livewire\Shop;
 
 use App\Models\Ecommerce\InventoryItem;
+use App\Services\Ecommerce\InventoryCart;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -43,13 +44,22 @@ class OfferList extends Component
         $this->resetPage();
     }
 
+    public function addToCart(int $inventoryId): void
+    {
+        app(InventoryCart::class)->add($inventoryId);
+        $this->resetPage();
+        $this->dispatch('update-cart');
+        $this->dispatch('order-items-updated');
+    }
+
     public function render()
     {
+        app(InventoryCart::class)->expire();
         $inventory = InventoryItem::with([
             'product.seller.prices', 'product.specific_price', 'product.base_price',
             'product.design_with_trashed', 'product.color', 'product.position',
             'product.type', 'type.price', 'design', 'color', 'size', 'position',
-        ])->orderBy('id')->get();
+        ])->doesntHave('reservedOrderItem')->orderBy('id')->get();
 
         $filters = collect([
             ['category', 'Categoria', 'Tutte le categorie', $inventory->map(fn ($item) => $item->type ?? $item->product?->type)],

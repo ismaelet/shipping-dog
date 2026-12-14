@@ -41,6 +41,19 @@ Exact payment, shipping, and third-party integrations depend on the environment 
 
 Nexi supports redirected Hosted Payment Page checkout (the default, `NEXI_CHECKOUT=hpp`) and embedded XPay Build v3 card fields (`NEXI_CHECKOUT=build`). Apply the Build migrations and deploy rebuilt frontend assets before enabling it. Existing attempts retain their original checkout mode. See [Nexi setup and rollout](docs/nexi-xpay.md) for configuration, verification, and restricted-order testing.
 
+## Inventory offers
+
+Offerte purchases reserve one already printed inventory item for 24 hours. Reserved
+items are hidden from the offers catalog. Removing the cart line releases the item;
+expired unpaid lines are removed automatically and cart totals are recalculated.
+Inventory purchases retain their offer price and never generate seller earnings or
+appear in seller sales. Successful order confirmation removes the exact inventory row.
+
+Apply the inventory reservation migration before deploying. Keep Laravel's scheduler
+running: `inventory:expire-reservations` runs every minute. Offers and cart requests
+also release expired reservations. Captured Nexi payments awaiting fulfillment keep
+their stock; expired checkouts cannot consume stock reserved by another customer.
+
 ## Repository structure
 
 ```text

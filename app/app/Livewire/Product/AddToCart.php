@@ -2,11 +2,9 @@
 
 namespace App\Livewire\Product;
 
-use App\Helpers\EcommerceHelper;
-use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\OrderItem;
 use App\Models\Ecommerce\Product;
-use App\Models\Ecommerce\ShippingMethod;
+use App\Services\Ecommerce\CartResolver;
 use App\Services\Ecommerce\OrderItemAmountCalculator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -126,7 +124,7 @@ class AddToCart extends Component
     private function createOrderItem(): void
     {
         // Get the cart
-        $order = $this->getOrCreateOrder();
+        $order = app(CartResolver::class)->getOrCreate();
 
         // Get the selected color, or default to the first available color
         $color = $this->product->colors->firstWhere('id', $this->colorId);
@@ -145,6 +143,7 @@ class AddToCart extends Component
             ->where('design_id', $this->product->design_id)
             ->where('type_id', $this->product->type->id)
             ->where('credit', false)
+            ->whereNull('inventory_item_id')
             ->first();
 
         if ($orderItem) {
@@ -197,35 +196,5 @@ class AddToCart extends Component
             $order->removeCoupon();
             $order->applyCoupon($couponCode);
         }
-    }
-
-    /**
-     * Helper method: Get or create the current cart
-     */
-    private function getOrCreateOrder(): Order
-    {
-        if (cart()) {
-            $order = cart();
-
-            if ($order->step > EcommerceHelper::stepFromTag('address')) {
-                $order->step = EcommerceHelper::stepFromTag('address');
-                $order->save();
-            }
-        } else {
-            if (Auth::check()) {
-                // If the user is logged in
-                $order = Order::create(['user_id' => Auth::id()]);
-            } else {
-                // If the user is a guest
-                $order = Order::create();
-
-                session(['cart_id' => $order->id]);
-            }
-
-            $order->shipping_method_id = ShippingMethod::defaultShippingMethodId();
-            $order->save();
-        }
-
-        return $order;
     }
 }

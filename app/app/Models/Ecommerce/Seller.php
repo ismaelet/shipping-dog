@@ -86,7 +86,7 @@ class Seller extends Model
      */
     public function order_items(): HasMany
     {
-        return $this->hasMany(OrderItem::class);
+        return $this->hasMany(OrderItem::class)->whereNull('inventory_item_id');
     }
 
     /**

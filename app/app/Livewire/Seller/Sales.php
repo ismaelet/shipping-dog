@@ -53,6 +53,7 @@ class Sales extends Component
     public function render()
     {
         $sales = OrderItem::where('seller_id', $this->seller->id)
+            ->whereNull('inventory_item_id')
             ->where('status', '>=', EcommerceHelper::statusFromTag('confirmed'))
             ->select('*')
             ->selectRaw('YEAR(created_at) as year, MONTH(created_at) as month')

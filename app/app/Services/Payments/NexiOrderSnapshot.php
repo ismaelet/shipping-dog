@@ -14,7 +14,9 @@ class NexiOrderSnapshot
         $ignore = ['created_at', 'updated_at', 'time'];
         $attributes = Arr::except($order->getRawOriginal(), [...$ignore, 'status', 'token']);
         $items = $order->order_items()->orderBy('id')->lockForUpdate()->get()->map(
-            fn ($item) => Arr::except($item->getRawOriginal(), $ignore)
+            fn ($item) => Arr::except($item->getRawOriginal(), $item->inventory_item_id
+                ? $ignore
+                : [...$ignore, 'inventory_item_id', 'inventory_reserved_until'])
         )->all();
         $address = $order->address()->lockForUpdate()->first();
 

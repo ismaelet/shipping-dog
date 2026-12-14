@@ -37,6 +37,8 @@ class OrderItem extends Model
         'total_seller_reduction',
         'credit',
         'inventory',
+        'inventory_item_id',
+        'inventory_reserved_until',
         'quantity',
         'user_id',
         'order_id',
@@ -54,6 +56,11 @@ class OrderItem extends Model
         'is_in_cart',
         'created_at',
     ];
+
+    protected function casts(): array
+    {
+        return ['inventory_reserved_until' => 'datetime'];
+    }
 
     /**
      * Get the the name of the order, including the design's name and id
@@ -256,6 +263,16 @@ class OrderItem extends Model
      */
     public function updatePrices(): self
     {
+        if ($this->inventory_item_id) {
+            $this->update(app(OrderItemAmountCalculator::class)->inventoryAmounts(
+                (float) $this->unit_amount_before_discount,
+                (float) $this->unit_amount_after_discount,
+                (bool) $this->credit,
+            ));
+
+            return $this;
+        }
+
         $amounts = app(OrderItemAmountCalculator::class)->calculate(
             product: $this->product,
             color: $this->color,

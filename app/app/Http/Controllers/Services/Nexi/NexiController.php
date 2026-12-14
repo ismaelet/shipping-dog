@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\PaymentMethod;
 use App\Models\NexiPayment;
+use App\Services\Ecommerce\InventoryCart;
 use App\Services\Payments\NexiOrderSnapshot;
 use App\Services\Payments\NexiPaymentReconciliation;
 use App\Services\Payments\NexiService;
@@ -53,6 +54,7 @@ class NexiController extends Controller
                 abort_unless(in_array((int) $order->status, [0, 1], true), 409);
                 abort_unless((int) $order->payment_method_id === 2 && PaymentMethod::allowedFor($order)->whereKey(2)->exists(), 422);
                 abort_if($order->isEmpty() || ! $order->address, 422);
+                app(InventoryCart::class)->assertReserved($order);
 
                 $amount = $this->nexi->amountInCents((string) $order->getRawOriginal('price'));
                 $payment = $order->nexiPayments()->latest('id')->first();

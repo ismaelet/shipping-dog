@@ -8,6 +8,7 @@ use App\Models\Ecommerce\Product\ProductPosition;
 use App\Models\Ecommerce\Product\ProductSize;
 use App\Models\Ecommerce\Product\ProductType;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InventoryItem extends Model
 {
@@ -22,6 +23,11 @@ class InventoryItem extends Model
         'position_id',
         'logo_id',
     ];
+
+    public function reservedOrderItem(): HasOne
+    {
+        return $this->hasOne(OrderItem::class, 'inventory_item_id');
+    }
 
     public function offerPrice(): ?float
     {

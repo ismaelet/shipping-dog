@@ -8,6 +8,7 @@ use App\Models\Ecommerce\Seller\Payment;
 use App\Models\NexiPayment;
 use App\Models\SentEmail;
 use App\Models\User;
+use App\Services\Ecommerce\InventoryCart;
 use App\Services\GlsService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
@@ -543,6 +545,7 @@ class Order extends Model
         $this->update([
             'price' => $orderItemsPrice + $shippingFee,
             'shipping' => $shippingFee,
+            'token' => (int) $this->payment_method_id === 1 ? null : $this->token,
         ]);
 
         return $this;
@@ -573,6 +576,9 @@ class Order extends Model
 
         // Apply the coupon to the order items
         foreach ($this->order_items as $orderItem) {
+            if ($orderItem->inventory_item_id) {
+                continue;
+            }
             $sellerDiscount = 0;
             $ourDiscount = 0;
 
@@ -669,6 +675,11 @@ class Order extends Model
 
         // Reset the order items discount
         foreach ($this->order_items as $orderItem) {
+            if ($orderItem->inventory_item_id) {
+                $orderItem->updatePrices();
+
+                continue;
+            }
             $orderItem->update([
                 'total_discount' => 0,
                 'gain_disc' => 0,
@@ -684,46 +695,60 @@ class Order extends Model
      */
     public function confirm(bool $sendNotification = true, bool $updateDate = true, bool $createShipment = true): void
     {
-        // Forget the order ID
-        session()->forget('cart_id');
+        $confirmed = DB::transaction(function () use ($updateDate) {
+            $locked = self::whereKey($this->id)->lockForUpdate()->firstOrFail();
+            if ((int) $locked->status >= EcommerceHelper::statusFromTag('confirmed')) {
+                return false;
+            }
+            $this->setRawAttributes($locked->getAttributes(), true);
+            $this->unsetRelation('order_items');
+            app(InventoryCart::class)->assertReserved($this);
+            $this->confirmOrderItems();
 
-        // Update the order
-        if ($updateDate) {
+            // Forget the order ID
+            session()->forget('cart_id');
+
+            // Update the order
+            if ($updateDate) {
+                $this->update([
+                    'created_at' => now(),
+                ]);
+            }
+
             $this->update([
-                'created_at' => now(),
+                'status' => EcommerceHelper::statusFromTag('confirmed'),
             ]);
-        }
 
-        $this->update([
-            'status' => EcommerceHelper::statusFromTag('confirmed'),
-        ]);
-
-        // Remove the used credit from the seller's credit
-        if ($this->usedCredit()) {
-            Payment::create([
-                'seller_id' => $this->user->seller?->id,
-                'value' => -$this->usedCredit(),
-                'other' => true,
-                'description' => 'Credito utilizzato per acquisto',
-            ]);
-        }
-
-        // Destroy used coupons
-        if ($this->coupon) {
-            if ($this->coupon->one_per_acccount) {
-                UsedCoupon::create(['coupon_id' => $this->coupon->id, 'user_id' => $this->user_id]);
+            // Remove the used credit from the seller's credit
+            if ($this->usedCredit()) {
+                Payment::create([
+                    'seller_id' => $this->user->seller?->id,
+                    'value' => -$this->usedCredit(),
+                    'other' => true,
+                    'description' => 'Credito utilizzato per acquisto',
+                ]);
             }
 
-            if (! $this->coupon->permanent) {
-                $this->coupon->delete();
+            // Destroy used coupons
+            if ($this->coupon) {
+                if ($this->coupon->one_per_acccount) {
+                    UsedCoupon::create(['coupon_id' => $this->coupon->id, 'user_id' => $this->user_id]);
+                }
+
+                if (! $this->coupon->permanent) {
+                    $this->coupon->delete();
+                }
             }
+
+            // Update the sellers balance
+            $this->updateSellersBalance();
+
+            return true;
+        }, 3);
+
+        if (! $confirmed) {
+            return;
         }
-
-        // Confirm the individual order_items
-        $this->confirmOrderItems();
-
-        // Update the sellers balance
-        $this->updateSellersBalance();
 
         // Send the confirmation email
         if ($sendNotification) {
@@ -743,14 +768,23 @@ class Order extends Model
     public function confirmOrderItems(): void
     {
         foreach ($this->order_items as $orderItem) {
-            // Check if the order is in the inventory
-            $inventoryItem = InventoryItem::where('product_id', $orderItem->product_id)
+            if ($orderItem->inventory_item_id) {
+                InventoryItem::whereKey($orderItem->inventory_item_id)->delete();
+                $orderItem->update(['inventory' => 1, 'inventory_reserved_until' => null]);
+
+                continue;
+            }
+
+            // Preserve fulfillment from existing stock for ordinary purchases,
+            // without taking an item reserved by an offers checkout.
+            $inventoryItem = InventoryItem::doesntHave('reservedOrderItem')
+                ->where('product_id', $orderItem->product_id)
                 ->where('color_id', $orderItem->color_id)
                 ->where('size_id', $orderItem->size_id)
                 ->where('position_id', $orderItem->position_id)
-                ->first();
+                ->lockForUpdate()->first();
 
-            if ($inventoryItem) {
+            if ($inventoryItem && ! $inventoryItem->reservedOrderItem()->lockForUpdate()->exists()) {
                 $orderItem->update(['inventory' => 1]);
                 $inventoryItem->delete();
             }

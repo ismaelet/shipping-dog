@@ -3,6 +3,7 @@
 
 use App\Console\Commands\GlsTrackParcels;
 use App\Console\Commands\UpdateSaleCount;
+use App\Services\Ecommerce\InventoryCart;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
@@ -22,3 +23,10 @@ Schedule::call(fn () => Artisan::call('auth:clear-resets'))
 
 // Durable payment scan also recovers a process failure after callback commit.
 Schedule::command('nexi:process')->everyMinute()->withoutOverlapping();
+
+Artisan::command('inventory:expire-reservations', function () {
+    app(InventoryCart::class)->expire();
+    $this->info('Expired inventory reservations released.');
+})->purpose('Remove unpaid inventory items from carts after 24 hours');
+
+Schedule::command('inventory:expire-reservations')->everyMinute()->withoutOverlapping();
