@@ -7,6 +7,7 @@ use App\Models\Ecommerce\Product\ProductColor;
 use App\Models\Ecommerce\Product\ProductPosition;
 use App\Models\Ecommerce\Product\ProductSize;
 use App\Models\Ecommerce\Product\ProductType;
+use App\Services\Ecommerce\ProductPriceCalculator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -31,13 +32,24 @@ class InventoryItem extends Model
 
     public function offerPrice(): ?float
     {
-        if ($this->product) {
-            return round($this->product->sellerPrice(), 2);
+        $defaultPrice = $this->product?->base_price ?? $this->type?->price;
+        $ownerPrice = $this->product
+            ? $this->product->sellerPrice()
+            : ($defaultPrice ? ($defaultPrice->price - $defaultPrice->gain_w / .75) * .9 : null);
+
+        if ($ownerPrice === null) {
+            return null;
         }
 
-        $price = $this->type?->price;
+        $minimum = $defaultPrice
+            ? app(ProductPriceCalculator::class)->minimumPrice(
+                $defaultPrice->price,
+                $defaultPrice->gain_w,
+                $defaultPrice->gain_c,
+            )
+            : 0;
 
-        return $price ? round(($price->price - $price->gain_w / .75) * .9, 2) : null;
+        return round(max($ownerPrice, $minimum), 2);
     }
 
     public function originalPrice(): ?float

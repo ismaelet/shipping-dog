@@ -85,16 +85,42 @@ class OffersTest extends TestCase
     public function test_unlinked_inventory_uses_the_type_price_and_handles_missing_prices(): void
     {
         $type = new ProductType;
-        $type->setRelation('price', new BasePrice(['price' => 20, 'gain_w' => 3]));
+        $type->setRelation('price', new BasePrice(['price' => 20, 'gain_w' => 3, 'gain_c' => 3]));
         $item = new InventoryItem;
         $item->setRelation('product', null);
         $item->setRelation('type', $type);
 
-        $this->assertSame(14.4, $item->offerPrice());
-        $this->assertSame(28, $item->discountPercentage());
+        $this->assertSame(16.0, $item->offerPrice());
+        $this->assertSame(20, $item->discountPercentage());
         $item->setRelation('type', null);
         $this->assertNull($item->offerPrice());
         $this->assertSame(0, $item->discountPercentage());
+    }
+
+    public function test_platform_default_minimum_is_used_instead_of_product_specific_prices(): void
+    {
+        $product = Mockery::mock(Product::class)->makePartial();
+        $product->setRelation('base_price', new BasePrice([
+            'price' => 15.49, 'gain_w' => 3.5, 'gain_c' => 2.5,
+        ]));
+        $product->shouldReceive('sellerPrice')->andReturn(9.74);
+        $item = new InventoryItem;
+        $item->setRelation('product', $product);
+
+        $this->assertSame(10.82, $item->offerPrice());
+    }
+
+    public function test_owner_price_is_kept_when_above_platform_minimum(): void
+    {
+        $product = Mockery::mock(Product::class)->makePartial();
+        $product->setRelation('base_price', new BasePrice([
+            'price' => 15.49, 'gain_w' => 3.5, 'gain_c' => 2.5,
+        ]));
+        $product->shouldReceive('sellerPrice')->andReturn(12.345);
+        $item = new InventoryItem;
+        $item->setRelation('product', $product);
+
+        $this->assertSame(12.35, $item->offerPrice());
     }
 
     public function test_inventory_rows_are_listed_individually_and_filters_reset_pagination(): void

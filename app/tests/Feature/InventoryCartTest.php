@@ -74,12 +74,29 @@ class InventoryCartTest extends TestCase
         $this->assertEquals($this->stock->position_id, $line->position_id);
         $this->assertEquals($this->stock->size_id, $line->size_id);
         $this->assertEquals(1, $line->quantity);
-        $this->assertEquals(14.4, $line->total_amount_to_pay);
+        $this->assertEquals(16.0, $line->total_amount_to_pay);
         $this->assertEquals(0, $line->total_seller_earnings_after_reduction);
         $this->assertEquals(0, $line->seller_id);
         $this->assertTrue($line->inventory_reserved_until->equalTo(now()->addHours(24)->startOfSecond()));
         $this->assertEquals(1, $line->order->quantity);
         $this->get(route('offers'))->assertOk();
+    }
+
+    public function test_cart_charges_platform_minimum_when_custom_owner_price_is_lower(): void
+    {
+        DB::table('prices_default')->where('type_id', $this->stock->type_id)->update([
+            'price' => 15.49, 'gain_w' => 3.5, 'gain_c' => 2.5,
+        ]);
+        DB::table('items_prices')->where('product_id', $this->stock->product_id)->update([
+            'price' => 12, 'gain_w' => 3, 'gain_c' => 3,
+        ]);
+        $line = app(InventoryCart::class)->add($this->stock->id);
+
+        $this->assertEquals(10.82, $line->unit_amount_to_pay);
+        $this->assertEquals(10.82, $line->total_amount_to_pay);
+        $this->assertEquals(0, $line->total_seller_earnings_after_reduction);
+        $line->updatePrices();
+        $this->assertEquals(10.82, $line->unit_amount_to_pay);
     }
 
     public function test_a_second_customer_cannot_reserve_the_same_item(): void
@@ -175,11 +192,11 @@ class InventoryCartTest extends TestCase
         $line->product->specific_price()->update(['price' => 100]);
         $line->update(['credit' => true]);
         $line->updatePrices();
-        $this->assertEquals(14.4, $line->total_amount_after_discount);
+        $this->assertEquals(16.0, $line->total_amount_after_discount);
         $this->assertEquals(0, $line->total_amount_to_pay);
         $line->update(['credit' => false]);
         $line->updatePrices();
-        $this->assertEquals(14.4, $line->total_amount_to_pay);
+        $this->assertEquals(16.0, $line->total_amount_to_pay);
         $this->assertEquals(0, $line->total_seller_earnings_after_reduction);
     }
 
@@ -231,7 +248,7 @@ class InventoryCartTest extends TestCase
         DB::table('inventory')->where('id', $this->stock->id)->update(['product_id' => null]);
         $line = app(InventoryCart::class)->add($this->stock->id);
         $this->assertEquals(0, $line->product->status);
-        $this->assertEquals(14.4, $line->total_amount_to_pay);
+        $this->assertEquals(16.0, $line->total_amount_to_pay);
         $this->assertEquals($line->product_id, $this->stock->fresh()->product_id);
         $this->get(route('offers'))->assertOk();
     }
@@ -243,7 +260,7 @@ class InventoryCartTest extends TestCase
         $order->update(['status' => 1, 'payment_method_id' => 2]);
         $payment = NexiPayment::create([
             'order_id' => $order->id, 'transaction_id' => 'inventory-paid-test',
-            'amount' => 1440, 'status' => 'paid', 'fulfillment_status' => 'pending',
+            'amount' => 1600, 'status' => 'paid', 'fulfillment_status' => 'pending',
             'order_fingerprint' => app(NexiOrderSnapshot::class)->fingerprint($order->fresh()),
         ]);
         $this->travel(25)->hours();
@@ -264,7 +281,7 @@ class InventoryCartTest extends TestCase
         $order->update(['status' => 1, 'payment_method_id' => 2]);
         $payment = NexiPayment::create([
             'order_id' => $order->id, 'transaction_id' => 'inventory-late-test',
-            'amount' => 1440, 'status' => 'pending', 'fulfillment_status' => 'pending',
+            'amount' => 1600, 'status' => 'pending', 'fulfillment_status' => 'pending',
             'order_fingerprint' => app(NexiOrderSnapshot::class)->fingerprint($order->fresh()),
         ]);
         $this->travel(25)->hours();
