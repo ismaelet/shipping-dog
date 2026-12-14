@@ -8,7 +8,12 @@
         <label class="border-border-400 bg-surface-400 flex items-center gap-3 rounded-full border px-5 py-3">
             <x-icon-search class="size-4" />
             <span class="sr-only">Cerca tra le offerte</span>
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cerca tra le offerte…" class="text-heading-400 min-w-0 border-0 bg-transparent text-sm outline-none" />
+            <input
+                type="search"
+                wire:model.live.debounce.300ms="search"
+                placeholder="Cerca tra le offerte…"
+                class="text-heading-400 min-w-0 border-0 bg-transparent text-sm outline-none"
+            />
         </label>
     </header>
     @error('offer')
@@ -20,8 +25,16 @@
                 <h2 class="font-heading text-heading-400 text-base">Filtra le offerte</h2>
                 @foreach ($filters as [$property, $label, $placeholder, $options])
                     <div wire:key="filter-{{ $property }}">
-                        <label for="offer-{{ $property }}" class="mb-1.5 block text-[13px] font-semibold">{{ $label }}</label>
-                        <x-select id="offer-{{ $property }}" wire:model.live="{{ $property }}" class="w-full rounded-full text-sm" data-variant="surface">
+                        <label
+                            for="offer-{{ $property }}"
+                            class="mb-1.5 block text-[13px] font-semibold"
+                        >{{ $label }}</label>
+                        <x-select
+                            id="offer-{{ $property }}"
+                            wire:model.live="{{ $property }}"
+                            class="w-full rounded-full text-sm"
+                            data-variant="surface"
+                        >
                             <option value="">{{ $placeholder }}</option>
                             @foreach ($options as $option)
                                 <option value="{{ $option->id }}">{{ $option->name }}</option>
@@ -36,7 +49,9 @@
             <div class="bg-primary-400/15 rounded-2xl p-5">
                 <img src="{{ Vite::image('shop/independent-design.svg') }}" alt="" class="size-6" />
                 <h3 class="font-heading text-heading-400 mt-4 text-base">Varianti già pronte</h3>
-                <p class="text-primary-200 mt-2 text-sm leading-6">Lo sconto vale solo per la combinazione indicata, fino a esaurimento scorte.</p>
+                <p class="dark:text-primary-200 mt-2 text-sm leading-6">
+                    Lo sconto vale solo per la combinazione indicata, fino a esaurimento scorte.
+                </p>
             </div>
         </aside>
         <section class="min-w-0" aria-label="Offerte disponibili" wire:loading.class="opacity-50">
@@ -44,7 +59,12 @@
                 <p>Mostra {{ $items->total() }} offerte</p>
                 <div class="flex items-center gap-2">
                     <label for="offer-sort">Ordina:</label>
-                    <x-select id="offer-sort" wire:model.live="sort" class="rounded-full text-sm" data-variant="surface">
+                    <x-select
+                        id="offer-sort"
+                        wire:model.live="sort"
+                        class="rounded-full text-sm"
+                        data-variant="surface"
+                    >
                         <option value="discount">Sconto maggiore</option>
                         <option value="price-asc">Prezzo crescente</option>
                         <option value="price-desc">Prezzo decrescente</option>

@@ -25,7 +25,7 @@
         <div class="breakout py-5">
             <div class="bg-background-400 dark relative isolate flex items-center overflow-hidden rounded-4xl px-6 py-12 sm:px-10 lg:h-96 lg:px-16 lg:py-0">
                 <img
-                    src="{{ Vite::image('shop/hero-background.webp') }}"
+                    src="{{ Vite::image('offers-header.webp') }}"
                     alt=""
                     class="hero-image absolute inset-0 size-full object-cover opacity-50 sm:opacity-90"
                 />
@@ -40,7 +40,8 @@
                     </h1>
 
                     <p class="text-heading-400 mt-5 max-w-lg text-sm leading-7 sm:text-base sm:text-white/70">
-                        Capi già stampati a prezzo ridotto. Scegli la combinazione di taglia, colore e stampa che fa per te.
+                        Capi già stampati a prezzo ridotto. Scegli la combinazione di taglia, colore e stampa che fa per
+                        te.
                     </p>
                 </div>
             </div>
