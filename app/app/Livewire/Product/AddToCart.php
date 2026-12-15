@@ -87,8 +87,15 @@ class AddToCart extends Component
         $this->maxQuantity = $inventoryItem ? 1 : 999;
         $pricedProduct = $this->configuredProduct();
         $options = $this->showOptions ? app(InventoryOffers::class)->options($this->product) : [];
+        $suggestions = $inventoryItem ? [] : app(InventoryOffers::class)->nearby(
+            $pricedProduct, $this->colorId, $this->sizeId, $this->positionId, $this->logoId,
+        );
+        $offerHints = [];
+        foreach ($suggestions as $suggestion) {
+            $offerHints[$suggestion['field']][$suggestion['option_id']] = $suggestion;
+        }
 
-        return view('livewire.product.add-to-cart', compact('inventoryItem', 'pricedProduct', 'options'));
+        return view('livewire.product.add-to-cart', compact('inventoryItem', 'pricedProduct', 'options', 'suggestions', 'offerHints'));
     }
 
     /**

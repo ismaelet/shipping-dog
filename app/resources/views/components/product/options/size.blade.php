@@ -1,4 +1,4 @@
-@props(['product', 'sizes' => null, 'defaultSizeId' => null])
+@props(['product', 'sizes' => null, 'defaultSizeId' => null, 'offerHints' => []])
 
 @php
     $sizes ??= $product->type->sizes;
@@ -32,7 +32,7 @@
 
     <div class="product-options product-options--size" style="--children: {{ $sizes->count() }};">
         @foreach ($sizes as $size)
-            <label class="product-option">
+            <label @class(['product-option', 'outline-primary-400 outline-2 outline-offset-2 outline-dashed' => isset($offerHints[$size->id])])>
                 <input
                     type="radio"
                     name="size_id"
@@ -40,7 +40,10 @@
                     @checked($size->id == $defaultSizeId)
                     @click="$dispatch('change-size', { id: {{ $size->id }} })"
                 />
-                {{ $size->name }}
+                <span class="inline-flex items-center gap-2">
+                    {{ $size->name }}
+                    <x-product.offer-hint :hint="$offerHints[$size->id] ?? null" />
+                </span>
             </label>
         @endforeach
     </div>

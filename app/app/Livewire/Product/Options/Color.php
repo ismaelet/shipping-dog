@@ -6,6 +6,7 @@ use App\Models\Ecommerce\Product;
 use App\Services\Ecommerce\InventoryOffers;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
 
 class Color extends Component
@@ -28,6 +29,9 @@ class Color extends Component
     public int $selectedColorId;
 
     public Collection $colors;
+
+    #[Reactive]
+    public array $offerHints = [];
 
     /**
      * Lifecycle method: Mount the component

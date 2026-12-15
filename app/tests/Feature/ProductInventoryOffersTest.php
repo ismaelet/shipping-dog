@@ -184,6 +184,77 @@ class ProductInventoryOffersTest extends TestCase
         $this->assertSame(0, OrderItem::where('inventory_item_id', $this->stock->id)->count());
     }
 
+    public function test_nearby_stock_highlights_the_one_different_option_with_actual_savings(): void
+    {
+        foreach (['color' => $this->colors[0], 'size' => $this->sizes[0], 'position' => $this->positions[0], 'logo' => 0] as $field => $otherId) {
+            $this->purchase([$field.'Id' => $otherId, 'showOptions' => true])
+                ->assertViewHas('suggestions', function ($suggestions) use ($field) {
+                    $this->assertCount(1, $suggestions);
+                    $this->assertSame($field, $suggestions[0]['field']);
+                    $this->assertEquals($this->stock->{$field.'_id'}, $suggestions[0]['option_id']);
+                    $this->assertSame(4.0, $suggestions[0]['saving']);
+                    $this->assertSame(20, $suggestions[0]['percentage']);
+                    $this->assertSame(16.0, $suggestions[0]['price']);
+
+                    return true;
+                })
+                ->assertSee('In offerta selezionando:')
+                ->assertSee('data-offer-option="'.$field.':'.$this->stock->{$field.'_id'}.'"', false)
+                ->assertSee(route('offers.product', $this->stock), false);
+        }
+    }
+
+    public function test_suggestions_clear_after_matching_and_return_when_selection_changes_back(): void
+    {
+        $this->purchase(['colorId' => $this->colors[0]])
+            ->assertViewHas('suggestions', fn ($suggestions) => count($suggestions) === 1)
+            ->dispatch('change-color', id: $this->colors[1])
+            ->assertSet('offeredInventoryId', $this->stock->id)
+            ->assertViewHas('suggestions', [])
+            ->dispatch('change-color', id: $this->colors[0])
+            ->assertViewHas('suggestions', fn ($suggestions) => count($suggestions) === 1);
+    }
+
+    public function test_stock_differing_by_two_details_is_not_suggested(): void
+    {
+        $this->purchase(['colorId' => $this->colors[0], 'sizeId' => $this->sizes[0]])
+            ->assertViewHas('suggestions', [])
+            ->assertDontSee('In offerta selezionando:');
+    }
+
+    public function test_reserved_stock_is_not_suggested_and_returns_after_expiration(): void
+    {
+        app(InventoryCart::class)->add($this->stock->id);
+        $this->purchase(['colorId' => $this->colors[0]])->assertViewHas('suggestions', []);
+        $this->travel(25)->hours();
+        $this->purchase(['colorId' => $this->colors[0]])
+            ->assertViewHas('suggestions', fn ($suggestions) => count($suggestions) === 1);
+    }
+
+    public function test_savings_are_relative_to_current_selection_including_its_extras(): void
+    {
+        DB::table('logos')->where('id', $this->stock->logo_id)->update(['price' => 5]);
+        $this->purchase(['logoId' => 0])
+            ->assertViewHas('suggestions', fn ($suggestions) => $suggestions[0]['saving'] === 4.0)
+            ->dispatch('change-logo', id: $this->stock->logo_id)
+            ->dispatch('change-color', id: $this->colors[0])
+            ->assertViewHas('suggestions', fn ($suggestions) => $suggestions[0]['saving'] === 9.0);
+    }
+
+    public function test_suggestions_are_not_shown_if_the_owner_already_has_a_lower_price(): void
+    {
+        $this->actingAs(User::findOrFail($this->product->user_id));
+        $this->purchase(['colorId' => $this->colors[0]])->assertViewHas('suggestions', []);
+    }
+
+    public function test_duplicate_inventory_variants_produce_one_suggestion_per_option(): void
+    {
+        $duplicate = $this->stock->replicate();
+        $duplicate->save();
+        $this->purchase(['colorId' => $this->colors[0]])
+            ->assertViewHas('suggestions', fn ($suggestions) => count($suggestions) === 1);
+    }
+
     public function test_unlinked_stock_gets_a_product_and_an_exact_variant_link(): void
     {
         $this->stock->update(['product_id' => null]);

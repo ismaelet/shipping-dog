@@ -14,9 +14,13 @@
     <div class="flex flex-wrap gap-2">
         @foreach ($colors as $color)
             <label
-                class="color-option-wrapper border-border-400 hover:border-primary-400 cursor-pointer rounded-full border-2 p-1 transition-colors"
+                @class([
+                    'color-option-wrapper border-border-400 hover:border-primary-400 relative cursor-pointer rounded-full border-2 p-1 transition-colors',
+                    'outline-primary-400 outline-2 outline-offset-2 outline-dashed' => isset($offerHints[$color->id]),
+                ])
                 title="{{ $color->name }}"
             >
+                <x-product.offer-hint :hint="$offerHints[$color->id] ?? null" :compact="true" />
                 <input
                     type="radio"
                     name="color_id"

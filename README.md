@@ -50,6 +50,9 @@ expired unpaid lines are removed automatically and cart totals are recalculated.
 position and logo selected. Selecting a matching available variant on any product
 page shows its offer price and reserves that inventory item when added to the cart.
 Changing a detail restores regular pricing unless another stocked variant matches.
+When an available stocked variant differs by exactly one detail and costs less,
+the matching option is highlighted with the saving relative to the current selection.
+Up to three suggestions are shown, ordered by saving; each opens the exact stock variant.
 Offer prices cannot fall below the platform default minimum calculated by
 `ProductPriceCalculator`, regardless of seller or product-specific prices.
 Inventory purchases retain their offer price and never generate seller earnings or

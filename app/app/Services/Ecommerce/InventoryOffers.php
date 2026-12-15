@@ -34,6 +34,47 @@ class InventoryOffers
         ];
     }
 
+    public function nearby(Product $product, ?int $colorId, ?int $sizeId, ?int $positionId, ?int $logoId): array
+    {
+        $selection = ['color' => $colorId, 'size' => $sizeId, 'position' => $positionId, 'logo' => $logoId];
+        $labels = ['color' => 'Colore', 'size' => 'Taglia', 'position' => 'Stampa', 'logo' => 'Logo'];
+        $stock = $this->availableFor($product)->with([
+            'color', 'size', 'position', 'logo',
+            'product.seller.prices', 'product.specific_price', 'product.base_price', 'type.price',
+        ])->orderBy('id')->get();
+
+        return $stock->map(function ($item) use ($product, $selection, $labels) {
+            $differences = array_keys(array_filter($selection, fn ($id, $field) => (int) $id !== (int) $item->{$field.'_id'}, ARRAY_FILTER_USE_BOTH));
+            if (count($differences) !== 1) {
+                return null;
+            }
+            $field = $differences[0];
+            $value = $item->{$field}?->name ?? ($field === 'logo' && ! $item->logo_id ? 'Nessun logo' : null);
+            $offer = $item->offerPrice();
+            if ($value === null || $offer === null) {
+                return null;
+            }
+
+            $regular = $product->customerPrice();
+            $saving = round($regular - $offer, 2);
+            if ($saving <= 0) {
+                return null;
+            }
+
+            return [
+                'inventory_id' => $item->id,
+                'field' => $field,
+                'label' => $labels[$field],
+                'option_id' => (int) $item->{$field.'_id'},
+                'value' => $value,
+                'price' => $offer,
+                'saving' => $saving,
+                'percentage' => (int) round($saving / $regular * 100),
+                'url' => route('offers.product', $item),
+            ];
+        })->filter()->sortByDesc('saving')->unique(fn ($suggestion) => $suggestion['field'].':'.$suggestion['option_id'])->values()->all();
+    }
+
     public function find(Product $product, ?int $colorId, ?int $sizeId, ?int $positionId, ?int $logoId): ?InventoryItem
     {
         app(InventoryCart::class)->expire();

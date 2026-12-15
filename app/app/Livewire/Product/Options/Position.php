@@ -5,6 +5,7 @@ namespace App\Livewire\Product\Options;
 use App\Models\Ecommerce\Product;
 use App\Services\Ecommerce\InventoryOffers;
 use Illuminate\Database\Eloquent\Collection;
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
 
 class Position extends Component
@@ -28,6 +29,9 @@ class Position extends Component
      * Property: The available positions
      */
     public Collection $positions;
+
+    #[Reactive]
+    public array $offerHints = [];
 
     /**
      * Lifecycle method: Mount the component

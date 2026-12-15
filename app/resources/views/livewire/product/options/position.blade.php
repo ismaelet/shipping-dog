@@ -3,7 +3,7 @@
 
     <div class="product-options columns-[10rem]">
         @foreach ($positions as $key => $position)
-            <label class="product-option">
+            <label @class(['product-option', 'outline-primary-400 outline-2 outline-offset-2 outline-dashed' => isset($offerHints[$position->id])])>
                 <input
                     type="radio"
                     name="position_id"
@@ -12,7 +12,10 @@
                     @checked($position->id === $selectedPositionId)
                 />
 
-                {{ $position->name }}
+                <span class="inline-flex items-center gap-2">
+                    {{ $position->name }}
+                    <x-product.offer-hint :hint="$offerHints[$position->id] ?? null" />
+                </span>
             </label>
         @endforeach
     </div>
